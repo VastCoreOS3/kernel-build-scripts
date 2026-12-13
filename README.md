@@ -2,7 +2,7 @@
 
 alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在内核仓库，构建脚本与依赖在这个仓库**。
 
-配套内核仓库：[VastCoreOS3/kernel_xiaomi_sm8250_mod](https://github.com/VastCoreOS3/kernel_xiaomi_sm8250_mod)（分支 `android15-lineage22-mod`）
+配套内核仓库：[VastCoreOS3/Kernel_Xiaomi_SM8250_A15](https://github.com/VastCoreOS3/Kernel_Xiaomi_SM8250_A15)（分支 `android15-lineage22-mod`）
 
 ## 目录结构
 
@@ -74,7 +74,7 @@ Actions 页面 → **Build Alioth Kernel** → Run workflow，参数：
 git clone https://github.com/VastCoreOS3/kernel-build-scripts.git
 cd kernel-build-scripts
 git clone -b android15-lineage22-mod --depth 1 \
-  https://github.com/VastCoreOS3/kernel_xiaomi_sm8250_mod.git kernel
+  https://github.com/VastCoreOS3/Kernel_Xiaomi_SM8250_A15.git kernel
 export KERNEL_DIR="$PWD/kernel"
 
 # 2. 环境（装依赖 + swap；桌面机可 SWAP_SIZE=0 跳过 swap）

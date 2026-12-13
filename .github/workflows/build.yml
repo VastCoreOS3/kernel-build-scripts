@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  KERNEL_OWNER_REPO: VastCoreOS3/kernel_xiaomi_sm8250_mod
+  KERNEL_OWNER_REPO: VastCoreOS3/Kernel_Xiaomi_SM8250_A15
   KERNEL_DIR: ${{ github.workspace }}/kernel
   WITH_MAMBOSU: ${{ inputs.with_mambosu }}
   PROTON_TAG: "20210522"

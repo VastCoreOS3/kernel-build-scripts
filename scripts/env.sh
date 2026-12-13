@@ -9,7 +9,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # ---------- 内核源码 ----------
 # CI 里由 workflow 把内核仓库 checkout 到 ./kernel；本地可 export KERNEL_DIR=/path/to/kernel
 KERNEL_DIR="${KERNEL_DIR:-$REPO_ROOT/kernel}"
-KERNEL_REPO_URL="${KERNEL_REPO_URL:-https://github.com/VastCoreOS3/kernel_xiaomi_sm8250_mod.git}"
+KERNEL_REPO_URL="${KERNEL_REPO_URL:-https://github.com/VastCoreOS3/Kernel_Xiaomi_SM8250_A15.git}"
 KERNEL_REF="${KERNEL_REF:-android15-lineage22-mod}"
 
 # ---------- 工具链（proton-clang） ----------
