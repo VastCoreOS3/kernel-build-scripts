@@ -45,34 +45,10 @@ AK_REPO="${AK_REPO:-https://github.com/VastCoreOS3/AnyKernel3.git}"
 AK_BRANCH="${AK_BRANCH:-kona}"
 AK_COMMIT="${AK_COMMIT:-1ae369a5004c1a577e9d1aa68f49d0c4f8627fc6}"
 
-# ---------- Root 方案（KSU） ----------
-# KSU_TYPE: mambosu（MamboSU，hookless）| official（tiann/KernelSU）| none（纯净）
-KSU_TYPE="${KSU_TYPE:-none}"
-# 兼容旧变量
-if [ "${WITH_MAMBOSU:-false}" = "true" ]; then KSU_TYPE="mambosu"; fi
-export KSU_TYPE
-
+# ---------- KSU（MamboSU，可选） ----------
+WITH_MAMBOSU="${WITH_MAMBOSU:-false}"
 MAMBOSU_SETUP_URL="${MAMBOSU_SETUP_URL:-https://raw.githubusercontent.com/VastCoreOS3/KernelSU/xxksu/kernel/setup.sh}"
 MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
-
-# 以下 KSU 分支：脚本与代码都钉到同一个 tag，避免上游 main 变动导致构建结果漂移
-# 官方 KernelSU
-KSU_REF="${KSU_REF:-v3.3.2}"
-KSU_SETUP_URL="${KSU_SETUP_URL:-https://raw.githubusercontent.com/tiann/KernelSU/$KSU_REF/kernel/setup.sh}"
-# BakaSU
-BAKASU_REF="${BAKASU_REF:-v4.2.0-rc3}"  # rc1 起内置 KSU_SUSFS 开关
-BAKASU_SETUP_URL="${BAKASU_SETUP_URL:-https://raw.githubusercontent.com/Baka-SU/BakaSU/$BAKASU_REF/kernel/setup.sh}"
-# SukiSU
-SUKISU_REF="${SUKISU_REF:-v3.0.0}"
-SUKISU_SETUP_URL="${SUKISU_SETUP_URL:-https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/$SUKISU_REF/kernel/setup.sh}"
-
-# ---------- SUSFS（可选，需配合 KSU） ----------
-# 内核侧补丁是本仓库自带的（已按 alioth 源码 rebase，-F0 可 100% 干净套用）
-WITH_SUSFS="${WITH_SUSFS:-false}"
-SUSFS_PATCH="${SUSFS_PATCH:-$REPO_ROOT/susfs/50_add_susfs_in_kernel-4.19.patch}"
-# KSU 侧补丁：把 SUSFS 的能力接到 KernelSU。留空则只给内核打补丁（SUSFS 功能无法被 KSU 调用）
-SUSFS_KSU_PATCH="${SUSFS_KSU_PATCH:-}"
-export WITH_SUSFS SUSFS_PATCH SUSFS_KSU_PATCH
 
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"

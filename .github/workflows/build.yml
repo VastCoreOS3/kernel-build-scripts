@@ -7,20 +7,10 @@ on:
         description: "内核仓库 ref（分支 / tag / commit）"
         default: "android15-lineage22-mod"
         type: string
-      ksu:
-        description: "root 方案"
-        type: choice
-        options:
-          - mambosu
-          - official
-          - bakasu
-          - sukisu
-          - none
-        default: mambosu
-      susfs:
-        description: "额外打 SUSFS 内核补丁（需配合 KSU）"
+      with_mambosu:
+        description: "集成 KSU（MamboSU，带 root）"
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: build-alioth-${{ inputs.kernel_ref }}
@@ -29,13 +19,12 @@ concurrency:
 env:
   KERNEL_OWNER_REPO: VastCoreOS3/Kernel_Xiaomi_SM8250_A15
   KERNEL_DIR: ${{ github.workspace }}/kernel
-  KSU_TYPE: ${{ inputs.ksu }}
-  WITH_SUSFS: ${{ inputs.susfs }}
+  WITH_MAMBOSU: ${{ inputs.with_mambosu }}
   PROTON_TAG: "20210522"
 
 jobs:
   build:
-    name: Build Alioth (${{ inputs.ksu }})
+    name: Build Alioth (${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }})
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
@@ -72,18 +61,7 @@ jobs:
       - name: Resolve artifact tag
         id: meta
         if: ${{ !cancelled() }}
-        run: |
-          case "$KSU_TYPE" in
-            mambosu)  FL=MamboSU ;;
-            official) FL=KernelSU ;;
-            bakasu)   FL=BakaSU ;;
-            sukisu)   FL=SukiSU ;;
-            *)        FL=Stock ;;
-          esac
-          {
-            echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)"
-            echo "flavor=$FL"
-          } >> "$GITHUB_OUTPUT"
+        run: echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
 
       - name: Package AnyKernel3 zip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -93,7 +71,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: alioth-${{ steps.meta.outputs.flavor }}-${{ steps.meta.outputs.tag }}
+          name: Alioth_AnyKernel3_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
           path: Kernel_MIUI_alioth_*.zip
           if-no-files-found: error
           retention-days: 14
