@@ -11,10 +11,6 @@ on:
         description: "集成 KSU（MamboSU，带 root）"
         type: boolean
         default: true
-      make_zip:
-        description: "打包 AnyKernel3 可刷入 zip"
-        type: boolean
-        default: true
 
 concurrency:
   group: build-alioth-${{ inputs.kernel_ref }}
@@ -67,25 +63,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
 
-      # Image 先上传：后面打包/上传 zip 即使失败，也不至于白编一次
-      - name: Upload kernel Image
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Alioth_Kernel_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
-          path: kernel/out/arch/arm64/boot/Image
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Package AnyKernel3 zip
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.make_zip }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash scripts/pack.sh
 
       - name: Upload AnyKernel3 zip
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.make_zip }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Alioth_AnyKernel3_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
+          name: alioth-${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}-${{ steps.meta.outputs.tag }}
           path: Kernel_MIUI_alioth_*.zip
           if-no-files-found: error
           retention-days: 14

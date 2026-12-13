@@ -68,13 +68,13 @@ Actions 页面 → **Build Alioth Kernel** → Run workflow，参数：
 |---|---|---|
 | `kernel_ref` | `android15-lineage22-mod` | 要编的内核分支 / tag / commit |
 | `with_mambosu` | `true` | 是否集成 MamboSU（hookless KSU） |
-| `make_zip` | `true` | 是否额外打 AnyKernel3 可刷入 zip |
 
-产物（artifact）：
+产物（artifact）只有一个：
 
-- `Alioth_Kernel_<MamboSU|Stock>_<日期>-<短提交号>`：`Image`
-- `Alioth_AnyKernel3_<MamboSU|Stock>_<日期>-<短提交号>`：可刷入 zip（`make_zip` 打开时）
-- `build-log`：完整编译日志
+- `alioth-<MamboSU|Stock>-<日期>-<短提交号>`：可刷入的 AnyKernel3 zip（`Image` 已打在里面，不再单独产出）
+- 另附 `build-log`（完整编译日志，只在排错时需要）
+
+下载下来解压一次即可得到刷机用的 zip。
 
 工具链会缓存（`actions/cache`，key 跟着 sha256 走），不必每次重下 450 MB。
 
