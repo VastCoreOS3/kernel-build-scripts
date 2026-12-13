@@ -53,6 +53,11 @@ MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 
+# 对外报的内核主版本号。内核代码实际是 4.19.325，这里统一改写成 4.19.157
+# （由 patch_version.py 改 Makefile 顶部；设成空字符串则保留内核自带版本号）
+KERNEL_BASE_VERSION="${KERNEL_BASE_VERSION:-4.19.157}"
+export KERNEL_BASE_VERSION
+
 # uname -r 固定为 4.19.<SUBLEVEL>-perf-g92c089fc2d37：-perf 来自 defconfig 的 CONFIG_LOCALVERSION，
 # 后面这段由本变量提供。刻意写死，让版本串与历史构建保持一致。
 #   想跟随真实提交号：export LOCALVERSION=auto

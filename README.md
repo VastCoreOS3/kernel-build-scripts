@@ -115,6 +115,7 @@ bash scripts/pack.sh
 | `DEFCONFIG` | `alioth_defconfig` | 编译配置 |
 | `JOBS` | `nproc` | 并行度 |
 | `WITH_MAMBOSU` | `false` | 是否集成 MamboSU |
+| `KERNEL_BASE_VERSION` | `4.19.157` | 对外报的主版本号（改 Makefile 顶部 `SUBLEVEL`）；空则用内核自带 |
 | `LOCALVERSION` | `-g92c089fc2d37` | `uname -r` 后缀；设为 `auto` 则跟随真实提交号 |
 | `PROTON_TAG` | `20210522` | proton-clang 版本 |
 | `MIRROR_REPO` | `VastCoreOS3/kernel-build-scripts` | Release 资产所在仓库 |
@@ -127,7 +128,7 @@ bash scripts/pack.sh
 ## 固定下来的两件事
 
 1. **工具链固定 proton-clang 20210522**，`CC=clang`、`CLANG_TRIPLE=aarch64-linux-gnu-`，跟官核一致。
-2. **版本号固定**：`uname -r` = `4.19.<SUBLEVEL>-perf-g92c089fc2d37`。`-perf` 来自 defconfig 的 `CONFIG_LOCALVERSION`，`-g92c089fc2d37` 是 `env.sh` 里写死的 `LOCALVERSION`（`LOCALVERSION=auto` 可切回真实提交号）。这个变量必须 `export`，否则 `scripts/setlocalversion` 会认为未指定，退化成 `-perf+`。
+2. **版本号固定**：`uname -r` = `4.19.157-perf-g92c089fc2d37`。内核代码实际是 4.19.325，但设备侧 vendor 组件/老模块按 4.19.157 判断，所以 `patch_version.py` 会把 `Makefile` 顶部的 `SUBLEVEL` 改写成 157（已验证源码里所有 `KERNEL_VERSION(4, 19, x)` 阈值只有 0/1/110，改写不会翻转任何条件编译分支）。`-perf` 来自 defconfig 的 `CONFIG_LOCALVERSION`，`-g92c089fc2d37` 是 `env.sh` 里写死的 `LOCALVERSION`（`LOCALVERSION=auto` 可切回真实提交号）。这个变量必须 `export`，否则 `scripts/setlocalversion` 会认为未指定，退化成 `-perf+`。
 3. **`scripts/mkcompile_h` 打补丁**：`LINUX_COMPILER` 固定输出 `clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315`，避免 `/proc/version`、`uname -v` 暴露真实 clang 版本。
 
 ## 注意

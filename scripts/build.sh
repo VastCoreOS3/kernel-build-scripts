@@ -30,6 +30,9 @@ else
   log "WITH_MAMBOSU=false，编纯净版"
 fi
 
+log "固定内核版本号（${KERNEL_BASE_VERSION:-保持自带}）"
+python3 "$SCRIPT_DIR/patch_version.py" "$KERNEL_DIR"
+
 log "固定 LINUX_COMPILER 字符串"
 python3 "$SCRIPT_DIR/patch_mkcompile_h.py" "$KERNEL_DIR"
 sh -n scripts/mkcompile_h
@@ -39,6 +42,7 @@ KBUILD_LINKER_STRING="$(aarch64-linux-gnu-ld --version | head -n 1 | perl -pe 's
 export KBUILD_COMPILER_STRING KBUILD_LINKER_STRING
 
 log "编译信息"
+echo "内核版本     : ${KERNEL_BASE_VERSION:-内核自带}"
 echo "内核提交     : $KERNEL_COMMIT"
 echo "LOCALVERSION : $LOCALVERSION"
 echo "Compiler     : $KBUILD_COMPILER_STRING"
@@ -74,4 +78,7 @@ fi
 
 log "产物（总用时 $((SECONDS - T0))s）"
 ls -lh "$IMAGE"
+if [ -f "$OUT_DIR/include/config/kernel.release" ]; then
+  echo "uname -r     : $(cat "$OUT_DIR/include/config/kernel.release")"
+fi
 grep -i 'LINUX_COMPILER' "$OUT_DIR/include/generated/compile.h" || true
