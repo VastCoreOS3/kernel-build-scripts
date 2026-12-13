@@ -58,7 +58,7 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 > 副作用：**不支持**刷 dtb / dtbo / vendor_boot，也不支持在 ramdisk 里塞文件。需要这些能力时，从 git 历史里取 `704f9d6` 之前的 `anykernel3/`，或直接用上游 AnyKernel3。
 
 
-需要更新/重建这些副本时，跑一次 **Vendor Dependencies** 工作流（`vendor-deps.yml`），它会重新拷 AnyKernel3、重传工具链资产、重算 sha256 后提交。
+依赖已实物入库，构建不再依赖任何上游仓库存活。要换版本（例如升级 proton-clang）时手动替换 `anykernel3/` 与 `toolchains/*.sha256` 并重新上传 Release 资产即可，不设自动化流程——避免误跑时用上游完整版覆盖掉精简后的 `anykernel3/`。
 
 ## 用 GitHub Actions 构建
 
