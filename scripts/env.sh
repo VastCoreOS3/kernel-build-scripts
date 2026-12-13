@@ -52,10 +52,18 @@ MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
 
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
-# 默认 -g<12 位提交号>，与 uname -r 后缀一致；需要自定义就 export LOCALVERSION=...
+
+# uname -r 固定为 4.19.<SUBLEVEL>-perf-g92c089fc2d37：-perf 来自 defconfig 的 CONFIG_LOCALVERSION，
+# 后面这段由本变量提供。刻意写死，让版本串与历史构建保持一致。
+#   想跟随真实提交号：export LOCALVERSION=auto
+#   想完全自定义：    export LOCALVERSION=-g你的后缀
+FIXED_LOCALVERSION="${FIXED_LOCALVERSION:--g92c089fc2d37}"
+case "${LOCALVERSION:-}" in
+  auto) LOCALVERSION="-g$KERNEL_COMMIT" ;;
+  "")   LOCALVERSION="$FIXED_LOCALVERSION" ;;
+esac
 # 必须 export：scripts/setlocalversion 只从环境变量读它。没导出时它认为“没指定 LOCALVERSION”，
 # 会走 CONFIG_LOCALVERSION_AUTO=n 的兜底分支，把版本号变成 4.19.x-perf+（丢掉提交号，只留加号）。
-LOCALVERSION="${LOCALVERSION--g$KERNEL_COMMIT}"
 export LOCALVERSION
 export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-pangu-build-component-vendor-727090-8pdx4-w2b4x-lb74b}"
 export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-builder}"
