@@ -55,9 +55,16 @@ export KSU_TYPE
 MAMBOSU_SETUP_URL="${MAMBOSU_SETUP_URL:-https://raw.githubusercontent.com/VastCoreOS3/KernelSU/xxksu/kernel/setup.sh}"
 MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
 
-# 官方 KernelSU：脚本与代码都钉到同一个 tag，避免上游 main 变动导致构建结果漂移
+# 以下 KSU 分支：脚本与代码都钉到同一个 tag，避免上游 main 变动导致构建结果漂移
+# 官方 KernelSU
 KSU_REF="${KSU_REF:-v3.3.2}"
 KSU_SETUP_URL="${KSU_SETUP_URL:-https://raw.githubusercontent.com/tiann/KernelSU/$KSU_REF/kernel/setup.sh}"
+# BakaSU
+BAKASU_REF="${BAKASU_REF:-v4.1.0}"
+BAKASU_SETUP_URL="${BAKASU_SETUP_URL:-https://raw.githubusercontent.com/Baka-SU/BakaSU/$BAKASU_REF/kernel/setup.sh}"
+# SukiSU
+SUKISU_REF="${SUKISU_REF:-v3.0.0}"
+SUKISU_SETUP_URL="${SUKISU_SETUP_URL:-https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/$SUKISU_REF/kernel/setup.sh}"
 
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"

@@ -128,13 +128,17 @@ bash scripts/pack.sh
 
 ## Root 方案（`KSU_TYPE`）
 
-| 值 | 来源 | 说明 |
+| 值 | 来源 | 额外打开的 config |
 |---|---|---|
-| `mambosu` | `VastCoreOS3/KernelSU` 的 `xxksu` 分支（hookless） | 默认，非 GKI 4.19 上已验证可用 |
-| `official` | `tiann/KernelSU` @ `KSU_REF`（默认 `v3.3.2`） | 官方版本，用 kprobe 挂钩；脚本与代码钉同一 tag |
+| `mambosu` | `VastCoreOS3/KernelSU` @ `xxksu`（hookless） | `KSU`、`KSU_TAMPER_SYSCALL_TABLE` |
+| `official` | `tiann/KernelSU` @ `v3.3.2` | `KSU`、`KPROBES` |
+| `bakasu` | `Baka-SU/BakaSU` @ `v4.1.0` | `KSU` |
+| `sukisu` | `SukiSU-Ultra/SukiSU-Ultra` @ `v3.0.0` | `KSU`、`KPROBES` |
 | `none` | — | 纯净内核，不带 root |
 
-官方 KernelSU 的 `Kconfig` 依赖 `KPROBES && EXT4_FS`，而本 defconfig 原本没有 `KPROBES`，所以 `official` 会自动 `-e KPROBES`。如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本会直接报错退出，不会产出“名义上有 KSU、实际没有”的内核。
+四者集成方式一致：跑上游 `kernel/setup.sh` 把 `kernel/` 挂进 `drivers/kernelsu`，再改 defconfig。官方 KernelSU 与 SukiSU 的 `Kconfig` 依赖 `KPROBES && EXT4_FS`，而本 defconfig 原本没有 `KPROBES`，所以这两项会自动 `-e KPROBES`；如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本直接报错退出，不会产出“名义上有 KSU、实际没有”的内核。
+
+> **关于 SUSFS**：`coolzyd9107/GKI_BakaSU_SUSFS` 与 `GKI_SukiSU_SUSFS` 是 **GKI 内核（5.10–6.18）的构建项目**，自带补丁只覆盖这些版本，不能直接用于本 4.19 内核。SUSFS 上游 `susfs4ksu` 有 `kernel-4.19` 分支（`kernel_patches/50_add_susfs_in_kernel-4.19.patch`，43 KB），实测套到本内核时有 2 处 hunk 冲突（`fs/proc/task_mmu.c`、`include/linux/sched.h`），需要先手工 rebase 才能启用，当前未集成。
 
 ## 固定下来的几件事
 

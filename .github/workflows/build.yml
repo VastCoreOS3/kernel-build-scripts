@@ -8,11 +8,13 @@ on:
         default: "android15-lineage22-mod"
         type: string
       ksu:
-        description: "root 方案（mambosu / official / none）"
+        description: "root 方案"
         type: choice
         options:
           - mambosu
           - official
+          - bakasu
+          - sukisu
           - none
         default: mambosu
 
@@ -69,6 +71,8 @@ jobs:
           case "$KSU_TYPE" in
             mambosu)  FL=MamboSU ;;
             official) FL=KernelSU ;;
+            bakasu)   FL=BakaSU ;;
+            sukisu)   FL=SukiSU ;;
             *)        FL=Stock ;;
           esac
           {

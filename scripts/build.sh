@@ -20,27 +20,38 @@ fi
 
 cd "$KERNEL_DIR"
 
+# 各 KSU 分支的集成方式一致：跑上游 setup.sh（把 kernel/ 挂进 drivers/），再打开对应 config
+install_ksu() {
+  local label="$1" url="$2" ref="$3"
+  shift 3
+  log "集成 $label（@ $ref）"
+  rm -rf KernelSU
+  curl -LSs "$url" | bash -s "$ref"
+  if [ "$#" -gt 0 ]; then
+    scripts/config --file "arch/arm64/configs/$DEFCONFIG" "$@"
+  fi
+}
+
 case "$KSU_TYPE" in
   mambosu)
-    log "集成 MamboSU（hookless，$MAMBOSU_BRANCH）"
-    rm -rf KernelSU
-    curl -LSs "$MAMBOSU_SETUP_URL" | bash -s "$MAMBOSU_BRANCH"
-    scripts/config --file "arch/arm64/configs/$DEFCONFIG" \
+    install_ksu "MamboSU（hookless）" "$MAMBOSU_SETUP_URL" "$MAMBOSU_BRANCH" \
       -e KSU -e KSU_TAMPER_SYSCALL_TABLE
     ;;
   official)
-    log "集成官方 KernelSU（tiann/KernelSU @ $KSU_REF）"
-    rm -rf KernelSU
-    curl -LSs "$KSU_SETUP_URL" | bash -s "$KSU_REF"
-    # 官方 KSU 的 Kconfig 依赖 KPROBES && EXT4_FS；本 defconfig 没有 KPROBES，必须一并打开，
-    # 否则 CONFIG_KSU 会被 Kconfig 静默丢弃，编出来是个没有 root 的“假 KSU”内核。
-    scripts/config --file "arch/arm64/configs/$DEFCONFIG" -e KSU -e KPROBES
+    # 官方 KSU 的 Kconfig 依赖 KPROBES && EXT4_FS；本 defconfig 没有 KPROBES，必须一并打开
+    install_ksu "官方 KernelSU" "$KSU_SETUP_URL" "$KSU_REF" -e KSU -e KPROBES
+    ;;
+  bakasu)
+    install_ksu "BakaSU" "$BAKASU_SETUP_URL" "$BAKASU_REF" -e KSU
+    ;;
+  sukisu)
+    install_ksu "SukiSU" "$SUKISU_SETUP_URL" "$SUKISU_REF" -e KSU -e KPROBES
     ;;
   none)
     log "KSU_TYPE=none，编纯净版"
     ;;
   *)
-    echo "[ERR] KSU_TYPE 只能是 mambosu / official / none，实际：$KSU_TYPE" >&2
+    echo "[ERR] KSU_TYPE 只能是 mambosu / official / bakasu / sukisu / none，实际：$KSU_TYPE" >&2
     exit 1
     ;;
 esac
