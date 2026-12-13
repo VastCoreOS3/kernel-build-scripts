@@ -29,7 +29,7 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 
 | 依赖 | 体积 | 存放位置 |
 |---|---|---|
-| AnyKernel3（kona @ `1ae369a`） | 约 3 MB | 直接提交进仓库 `anykernel3/`（含 busybox / magiskboot / magiskpolicy 等二进制），`pack.sh` 优先用它，**完全离线** |
+| AnyKernel3（kona @ `1ae369a`，已精简） | 约 1.7 MB | 直接提交进仓库 `anykernel3/`（busybox + magiskboot），`pack.sh` 优先用它，**完全离线** |
 | proton-clang 20210522 | 约 448 MB | 太大不能进 git（单文件 100 MB 上限）→ 存为**本仓库 Release 资产** `toolchain-20210522`，仓库里提交它的 sha256 |
 
 另外两个上游都已 fork 到自己账号（`VastCoreOS3/AnyKernel3`、`VastCoreOS3/proton-clang`），上游删库也不影响。
@@ -44,6 +44,19 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 > 3、4 是 GitHub 按需打包的归档，字节可能与原包不同，这种情况只告警不报错；1、2 是同一份文件（当前 sha256 `1ccc9561…72e8ed`），校验不过直接判失败。
 
 `toolchains/` 里预置了同名 tar 包时优先用它，所以也能做到完全离线：把包放进去即可。
+
+### anykernel3 精简说明
+
+上游 AnyKernel3 是全平台通用的，这里只服务 alioth MIUI 的“只换 boot 分区 Image”，所以做了裁剪（3.0 MB → 1.7 MB，`-42%`）：
+
+- 删掉用不上的工具：`tools/fec`、`tools/httools_static`、`tools/lptools_static`、`tools/magiskpolicy`（约 1.2 MB），以及上游的 `README.md`、`.github/`。
+- `tools/ak3-core.sh` 只保留 magiskboot 路径：去掉 mkimage / unpackelf / elftool / mboot / rkcrc / mkbootimg / mkmtkhdr / futility / AVB 签名 / nandwrite / dumpimage 分支。
+- 去掉 `vendor_boot`、`vendor_dlkm`、`dtbo` 相关（`flash_generic`、`flash_dtbo`）与 ramdisk 解包/重打包（本内核不碰 ramdisk），以及 `patch_*` 系列文本改写函数。
+- `anykernel.sh` 去掉 6 种 ROM 的 `ro.build.flavor` 识别打印和注释掉的 vendor_boot 段落；`device.name` 只留 `alioth` / `aliothin`。
+- 保留：A/B 槽位探测、`boot` 分区路径解析、Magisk 已修补 ramdisk 时的内核同步处理（避免刷完丢 root）、镜像超分区大小校验。
+
+> 副作用：**不支持**刷 dtb / dtbo / vendor_boot，也不支持在 ramdisk 里塞文件。需要这些能力时，从 git 历史里取 `704f9d6` 之前的 `anykernel3/`，或直接用上游 AnyKernel3。
+
 
 需要更新/重建这些副本时，跑一次 **Vendor Dependencies** 工作流（`vendor-deps.yml`），它会重新拷 AnyKernel3、重传工具链资产、重算 sha256 后提交。
 

@@ -1,5 +1,6 @@
-# AnyKernel3 Ramdisk Mod Script
-# osm0sis @ xda-developers
+# AnyKernel3 Ramdisk Mod Script — alioth 精简版
+# 基于 osm0sis @ xda-developers 的 AnyKernel3（kona @ 1ae369a）裁剪
+# 只服务 alioth 的 MIUI / HyperOS：只替换 boot 分区 Image，不碰 ramdisk / dtbo / vendor_boot
 
 ## AnyKernel setup
 # begin properties
@@ -11,9 +12,6 @@ do.cleanup=1
 do.cleanuponabort=0
 device.name1=alioth
 device.name2=aliothin
-device.name3=apollo
-device.name4=apolloin
-device.name5=lmi
 supported.versions=
 supported.patchlevels=
 '; } # end properties
@@ -29,43 +27,14 @@ no_block_display=1
 # import patching functions/variables - see for reference
 . tools/ak3-core.sh;
 
-## Select the correct image to flash
-userflavor="$(file_getprop /system/build.prop "ro.build.flavor")";
-case "$userflavor" in
-    aospa_alioth-user) os="aospa"; os_string="Paranoid Android ROM";;
-    aospa_apollo-user) os="aospa"; os_string="Paranoid Android ROM";;
-    aospa_lmi-user) os="aospa"; os_string="Paranoid Android ROM";;
-    missi-user) os="miui"; os_string="MIUI ROM";;
-    missi_phoneext4_cn-user) os="miui"; os_string="MIUI ROM";;
-    missi_phone_cn-user) os="miui"; os_string="MIUI ROM";;
-    qssi-user) os="miui"; os_string="MIUI ROM";;
-    *) os="aosp"; os_string="AOSP ROM";;
-esac;
-ui_print "  -> $os_string is detected!";
-
+## 只换 Image，不做 ROM 识别，也不写 dtb
 mv $home/kernels/Image $home/Image;
 
-# If you have some problems with the new kernel, try to uncomment the following line to also flash the [dtb].
+# 需要连 dtb 一起刷（例如改了面板参数）时取消下面这行的注释；
+# 默认不刷，避免动到设备树引起锁屏亮度跳变等问题
 # mv $home/kernels/dtb $home/dtb;
 
 ## AnyKernel boot install
 split_boot;
-
 flash_boot;
-# flash_dtbo;
 ## end boot install
-
-# Vendor boot
-#block=vendor_boot;
-#is_slot_device=1;
-#ramdisk_compression=auto;
-#patch_vbmeta_flag=auto;
-
-# reset for vendor_boot patching
-#reset_ak;
-
-## AnyKernel vendor_boot install
-#split_boot;
-
-#flash_boot;
-## end vendor_boot install
