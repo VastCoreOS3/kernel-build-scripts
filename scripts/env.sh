@@ -45,10 +45,19 @@ AK_REPO="${AK_REPO:-https://github.com/VastCoreOS3/AnyKernel3.git}"
 AK_BRANCH="${AK_BRANCH:-kona}"
 AK_COMMIT="${AK_COMMIT:-1ae369a5004c1a577e9d1aa68f49d0c4f8627fc6}"
 
-# ---------- KSU（MamboSU，可选） ----------
-WITH_MAMBOSU="${WITH_MAMBOSU:-false}"
+# ---------- Root 方案（KSU） ----------
+# KSU_TYPE: mambosu（MamboSU，hookless）| official（tiann/KernelSU）| none（纯净）
+KSU_TYPE="${KSU_TYPE:-none}"
+# 兼容旧变量
+if [ "${WITH_MAMBOSU:-false}" = "true" ]; then KSU_TYPE="mambosu"; fi
+export KSU_TYPE
+
 MAMBOSU_SETUP_URL="${MAMBOSU_SETUP_URL:-https://raw.githubusercontent.com/VastCoreOS3/KernelSU/xxksu/kernel/setup.sh}"
 MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
+
+# 官方 KernelSU：脚本与代码都钉到同一个 tag，避免上游 main 变动导致构建结果漂移
+KSU_REF="${KSU_REF:-v3.3.2}"
+KSU_SETUP_URL="${KSU_SETUP_URL:-https://raw.githubusercontent.com/tiann/KernelSU/$KSU_REF/kernel/setup.sh}"
 
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"

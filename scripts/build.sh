@@ -20,15 +20,30 @@ fi
 
 cd "$KERNEL_DIR"
 
-if [ "$WITH_MAMBOSU" = "true" ]; then
-  log "集成 MamboSU（hookless）"
-  rm -rf KernelSU
-  curl -LSs "$MAMBOSU_SETUP_URL" | bash -s "$MAMBOSU_BRANCH"
-  scripts/config --file "arch/arm64/configs/$DEFCONFIG" \
-    -e KSU -e KSU_TAMPER_SYSCALL_TABLE
-else
-  log "WITH_MAMBOSU=false，编纯净版"
-fi
+case "$KSU_TYPE" in
+  mambosu)
+    log "集成 MamboSU（hookless，$MAMBOSU_BRANCH）"
+    rm -rf KernelSU
+    curl -LSs "$MAMBOSU_SETUP_URL" | bash -s "$MAMBOSU_BRANCH"
+    scripts/config --file "arch/arm64/configs/$DEFCONFIG" \
+      -e KSU -e KSU_TAMPER_SYSCALL_TABLE
+    ;;
+  official)
+    log "集成官方 KernelSU（tiann/KernelSU @ $KSU_REF）"
+    rm -rf KernelSU
+    curl -LSs "$KSU_SETUP_URL" | bash -s "$KSU_REF"
+    # 官方 KSU 的 Kconfig 依赖 KPROBES && EXT4_FS；本 defconfig 没有 KPROBES，必须一并打开，
+    # 否则 CONFIG_KSU 会被 Kconfig 静默丢弃，编出来是个没有 root 的“假 KSU”内核。
+    scripts/config --file "arch/arm64/configs/$DEFCONFIG" -e KSU -e KPROBES
+    ;;
+  none)
+    log "KSU_TYPE=none，编纯净版"
+    ;;
+  *)
+    echo "[ERR] KSU_TYPE 只能是 mambosu / official / none，实际：$KSU_TYPE" >&2
+    exit 1
+    ;;
+esac
 
 log "固定内核版本号（${KERNEL_BASE_VERSION:-保持自带}）"
 python3 "$SCRIPT_DIR/patch_version.py" "$KERNEL_DIR"
@@ -44,6 +59,7 @@ export KBUILD_COMPILER_STRING KBUILD_LINKER_STRING
 log "编译信息"
 echo "内核版本     : ${KERNEL_BASE_VERSION:-内核自带}"
 echo "内核提交     : $KERNEL_COMMIT"
+echo "KSU 方案     : $KSU_TYPE"
 echo "LOCALVERSION : $LOCALVERSION"
 echo "Compiler     : $KBUILD_COMPILER_STRING"
 echo "Linker       : $KBUILD_LINKER_STRING"
@@ -59,6 +75,15 @@ if ! make ${MAKE_ARGS} "$DEFCONFIG" 2>&1 | ts_filter | tee -a build.log; then
   exit 1
 fi
 echo "[time] defconfig: $((SECONDS - T0))s" | tee -a build.log
+
+if [ "$KSU_TYPE" != "none" ]; then
+  if grep -q "^CONFIG_KSU=y" "$OUT_DIR/.config"; then
+    echo "[OK] CONFIG_KSU=y 已生效（$KSU_TYPE）" | tee -a build.log
+  else
+    echo "[ERR] CONFIG_KSU 没进 .config：Kconfig 依赖没满足，编出来不会带 root" >&2
+    exit 1
+  fi
+fi
 
 log "编译（-j$JOBS）"
 T1=$SECONDS

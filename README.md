@@ -67,11 +67,11 @@ Actions 页面 → **Build Alioth Kernel** → Run workflow，参数：
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `kernel_ref` | `android15-lineage22-mod` | 要编的内核分支 / tag / commit |
-| `with_mambosu` | `true` | 是否集成 MamboSU（hookless KSU） |
+| `ksu` | `mambosu` | root 方案：`mambosu` / `official`（tiann/KernelSU）/ `none` |
 
 产物（artifact）只有一个：
 
-- `alioth-<MamboSU|Stock>-<日期>-<短提交号>`：可刷入的 AnyKernel3 zip（`Image` 已打在里面，不再单独产出）
+- `alioth-<MamboSU|KernelSU|Stock>-<日期>-<短提交号>`：可刷入的 AnyKernel3 zip（`Image` 已打在里面，不再单独产出）
 - 另附 `build-log`（完整编译日志，只在排错时需要）
 
 下载下来解压一次即可得到刷机用的 zip。
@@ -114,7 +114,8 @@ bash scripts/pack.sh
 | `OUT_DIR` | `out` | 相对内核目录的输出目录 |
 | `DEFCONFIG` | `alioth_defconfig` | 编译配置 |
 | `JOBS` | `nproc` | 并行度 |
-| `WITH_MAMBOSU` | `false` | 是否集成 MamboSU |
+| `KSU_TYPE` | `none` | Root 方案：`mambosu` / `official` / `none` |
+| `KSU_REF` | `v3.3.2` | 官方 KernelSU 的 tag（脚本与代码同版本） |
 | `KERNEL_BASE_VERSION` | `4.19.157` | 对外报的主版本号（改 Makefile 顶部 `SUBLEVEL`）；空则用内核自带 |
 | `LOCALVERSION` | `-g92c089fc2d37` | `uname -r` 后缀；设为 `auto` 则跟随真实提交号 |
 | `PROTON_TAG` | `20210522` | proton-clang 版本 |
@@ -125,7 +126,17 @@ bash scripts/pack.sh
 | `SWAP_SIZE` | `5G` | `setup-env.sh` 建的 swap，`0` 跳过 |
 | `ZIP_NAME` | 自动 | 自定义 zip 名 |
 
-## 固定下来的两件事
+## Root 方案（`KSU_TYPE`）
+
+| 值 | 来源 | 说明 |
+|---|---|---|
+| `mambosu` | `VastCoreOS3/KernelSU` 的 `xxksu` 分支（hookless） | 默认，非 GKI 4.19 上已验证可用 |
+| `official` | `tiann/KernelSU` @ `KSU_REF`（默认 `v3.3.2`） | 官方版本，用 kprobe 挂钩；脚本与代码钉同一 tag |
+| `none` | — | 纯净内核，不带 root |
+
+官方 KernelSU 的 `Kconfig` 依赖 `KPROBES && EXT4_FS`，而本 defconfig 原本没有 `KPROBES`，所以 `official` 会自动 `-e KPROBES`。如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本会直接报错退出，不会产出“名义上有 KSU、实际没有”的内核。
+
+## 固定下来的几件事
 
 1. **工具链固定 proton-clang 20210522**，`CC=clang`、`CLANG_TRIPLE=aarch64-linux-gnu-`，跟官核一致。
 2. **版本号固定**：`uname -r` = `4.19.157-perf-g92c089fc2d37`。内核代码实际是 4.19.325，但设备侧 vendor 组件/老模块按 4.19.157 判断，所以 `patch_version.py` 会把 `Makefile` 顶部的 `SUBLEVEL` 改写成 157（已验证源码里所有 `KERNEL_VERSION(4, 19, x)` 阈值只有 0/1/110，改写不会翻转任何条件编译分支）。`-perf` 来自 defconfig 的 `CONFIG_LOCALVERSION`，`-g92c089fc2d37` 是 `env.sh` 里写死的 `LOCALVERSION`（`LOCALVERSION=auto` 可切回真实提交号）。这个变量必须 `export`，否则 `scripts/setlocalversion` 会认为未指定，退化成 `-perf+`。
