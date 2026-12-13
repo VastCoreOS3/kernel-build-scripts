@@ -126,7 +126,7 @@ bash scripts/pack.sh
 
 ## Root 方案
 
-只集成 **MamboSU**（`VastCoreOS3/KernelSU` 的 `xxksu` 分支，hookless），`WITH_MAMBOSU=false` 时编纯净内核。集成方式：跑上游 `kernel/setup.sh` 把 `kernel/` 挂进 `drivers/kernelsu`，再 `-e KSU -e KSU_TAMPER_SYSCALL_TABLE`。如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本会报错退出，不会产出“名义上有 KSU、实际没有”的内核。
+只集成 **MamboSU**（`VastCoreOS3/MamboSU` 的 `xxksu` 分支，hookless），`WITH_MAMBOSU=false` 时编纯净内核。集成方式：跑上游 `kernel/setup.sh` 把 `kernel/` 挂进 `drivers/kernelsu`，再 `-e KSU -e KSU_TAMPER_SYSCALL_TABLE`。如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本会报错退出，不会产出“名义上有 KSU、实际没有”的内核。
 
 ## 固定下来的几件事
 

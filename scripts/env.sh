@@ -47,7 +47,7 @@ AK_COMMIT="${AK_COMMIT:-1ae369a5004c1a577e9d1aa68f49d0c4f8627fc6}"
 
 # ---------- KSU（MamboSU，可选） ----------
 WITH_MAMBOSU="${WITH_MAMBOSU:-false}"
-MAMBOSU_SETUP_URL="${MAMBOSU_SETUP_URL:-https://raw.githubusercontent.com/VastCoreOS3/KernelSU/xxksu/kernel/setup.sh}"
+MAMBOSU_SETUP_URL="${MAMBOSU_SETUP_URL:-https://raw.githubusercontent.com/VastCoreOS3/MamboSU/xxksu/kernel/setup.sh}"
 MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
 
 # ---------- 版本号 ----------
