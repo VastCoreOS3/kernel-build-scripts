@@ -127,7 +127,8 @@ bash scripts/pack.sh
 ## 固定下来的两件事
 
 1. **工具链固定 proton-clang 20210522**，`CC=clang`、`CLANG_TRIPLE=aarch64-linux-gnu-`，跟官核一致。
-2. **`scripts/mkcompile_h` 打补丁**：`LINUX_COMPILER` 固定输出 `clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315`，避免 `/proc/version`、`uname -v` 暴露真实 clang 版本。
+2. **版本号由 `LOCALVERSION` 决定**：`uname -r` 形如 `4.19.<SUBLEVEL>-perf-g<12 位提交号>`（`-perf` 来自 `CONFIG_LOCALVERSION`，`-g…` 来自本仓库的 `LOCALVERSION`）。`env.sh` 必须把它 `export` 出去，否则 `scripts/setlocalversion` 会认为未指定，退化成 `-perf+`。
+3. **`scripts/mkcompile_h` 打补丁**：`LINUX_COMPILER` 固定输出 `clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315`，避免 `/proc/version`、`uname -v` 暴露真实 clang 版本。
 
 ## 注意
 
