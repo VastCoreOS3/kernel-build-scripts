@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # 生成配置 + 编译内核（可选集成 MamboSU），产出 $KERNEL_DIR/$OUT_DIR/arch/arm64/boot/Image
+set -o pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+
+# 给日志每行加 [HH:MM:SS] 前缀，便于事后定位卡在哪一步
+ts_filter() { perl -MPOSIX -pe 'BEGIN{$|=1} $_ = strftime("[%H:%M:%S] ", localtime()) . $_'; }
 
 if [ ! -d "$KERNEL_DIR" ]; then
   echo "[ERR] 内核源码目录不存在：$KERNEL_DIR" >&2
@@ -42,13 +46,25 @@ echo "Linker       : $KBUILD_LINKER_STRING"
 
 : > build.log
 
+T0=$SECONDS
+
 log "生成配置（$DEFCONFIG）"
 # shellcheck disable=SC2086
-make ${MAKE_ARGS} "$DEFCONFIG" 2>&1 | tee -a build.log
+if ! make ${MAKE_ARGS} "$DEFCONFIG" 2>&1 | ts_filter | tee -a build.log; then
+  echo "[ERR] 生成配置失败，见 build.log" >&2
+  exit 1
+fi
+echo "[time] defconfig: $((SECONDS - T0))s" | tee -a build.log
 
 log "编译（-j$JOBS）"
+T1=$SECONDS
+# 只编 Image：不建 modules，随即可打包（AnyKernel3 只刷 boot 分区 Image）
 # shellcheck disable=SC2086
-make ${MAKE_ARGS} -j"$JOBS" 2>&1 | tee -a build.log
+if ! make ${MAKE_ARGS} -j"$JOBS" Image 2>&1 | ts_filter | tee -a build.log; then
+  echo "[ERR] 编译失败，见 build.log" >&2
+  exit 1
+fi
+echo "[time] build: $((SECONDS - T1))s" | tee -a build.log
 
 IMAGE="$OUT_DIR/arch/arm64/boot/Image"
 if [ ! -f "$IMAGE" ]; then
@@ -56,6 +72,6 @@ if [ ! -f "$IMAGE" ]; then
   exit 1
 fi
 
-log "产物"
+log "产物（总用时 $((SECONDS - T0))s）"
 ls -lh "$IMAGE"
 grep -i 'LINUX_COMPILER' "$OUT_DIR/include/generated/compile.h" || true

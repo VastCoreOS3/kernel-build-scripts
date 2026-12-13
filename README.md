@@ -97,6 +97,7 @@ bash scripts/setup-env.sh
 bash scripts/toolchain.sh
 
 # 4. 编译（WITH_MAMBOSU=true 则集成 MamboSU，默认 false）
+#    只编 Image，不建 modules；日志每行带 [HH:MM:SS]，末尾打印各阶段耗时
 WITH_MAMBOSU=false JOBS=$(nproc) bash scripts/build.sh
 
 # 5. 打包可刷入 zip（可选）
