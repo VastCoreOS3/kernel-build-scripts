@@ -1,0 +1,6 @@
+# 构建过程产物
+/.toolchain/
+/.anykernel/
+/kernel/
+*.zip
+build.log
