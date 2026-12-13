@@ -116,6 +116,8 @@ bash scripts/pack.sh
 | `JOBS` | `nproc` | 并行度 |
 | `KSU_TYPE` | `none` | Root 方案：`mambosu` / `official` / `none` |
 | `KSU_REF` | `v3.3.2` | 官方 KernelSU 的 tag（脚本与代码同版本） |
+| `WITH_SUSFS` | `false` | 是否打 SUSFS 内核补丁 |
+| `SUSFS_KSU_PATCH` | 空 | KSU 侧 SUSFS 补丁路径（需自行移植） |
 | `KERNEL_BASE_VERSION` | `4.19.157` | 对外报的主版本号（改 Makefile 顶部 `SUBLEVEL`）；空则用内核自带 |
 | `LOCALVERSION` | `-g92c089fc2d37` | `uname -r` 后缀；设为 `auto` 则跟随真实提交号 |
 | `PROTON_TAG` | `20210522` | proton-clang 版本 |
@@ -138,7 +140,13 @@ bash scripts/pack.sh
 
 四者集成方式一致：跑上游 `kernel/setup.sh` 把 `kernel/` 挂进 `drivers/kernelsu`，再改 defconfig。官方 KernelSU 与 SukiSU 的 `Kconfig` 依赖 `KPROBES && EXT4_FS`，而本 defconfig 原本没有 `KPROBES`，所以这两项会自动 `-e KPROBES`；如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本直接报错退出，不会产出“名义上有 KSU、实际没有”的内核。
 
-> **关于 SUSFS**：`coolzyd9107/GKI_BakaSU_SUSFS` 与 `GKI_SukiSU_SUSFS` 是 **GKI 内核（5.10–6.18）的构建项目**，自带补丁只覆盖这些版本，不能直接用于本 4.19 内核。SUSFS 上游 `susfs4ksu` 有 `kernel-4.19` 分支（`kernel_patches/50_add_susfs_in_kernel-4.19.patch`，43 KB），实测套到本内核时有 2 处 hunk 冲突（`fs/proc/task_mmu.c`、`include/linux/sched.h`），需要先手工 rebase 才能启用，当前未集成。
+### SUSFS（`susfs` 开关 / `WITH_SUSFS=true`）
+
+内核侧补丁已入库：`susfs/50_add_susfs_in_kernel-4.19.patch`（19 个文件、686 行），取自 `susfs4ksu` 的 `kernel-4.19` 分支，并已按本内核源码 rebase（原版在 `fs/namei.c`、`fs/proc/task_mmu.c`、`include/linux/sched.h` 三处打不上）。套用用 `patch -p1 -F0`，**任何一处模糊匹配都会立刻失败退出**，不会把半套补丁编进内核。配套源文件 `fs/susfs.c`、`include/linux/susfs.h`、`include/linux/susfs_def.h` 放在 `susfs/tree/` 下，构建时复制进内核树。
+
+**已知缺口：KSU 侧补丁还没适配。** `susfs4ksu` 提供的 `10_enable_susfs_for_ksu.patch` 是针对老版 KernelSU 写的，实测对 `tiann/KernelSU v3.3.2`、`Baka-SU`、`VastCoreOS3` 的 `xxksu` 分支都大面积失败（`kernel/Makefile`、`kernel/selinux/*` 结构已变）。所以现在打开 `WITH_SUSFS` 只能得到内核接口，KSU 无法调用、`ksu_susfs` 工具也用不上。
+
+需要时用 `SUSFS_KSU_PATCH=/path/to/xxx.patch` 挂上自己移植的 KSU 侧补丁，脚本会在 KSU 源码目录里以同样的 `-F0` 严格套用。
 
 ## 固定下来的几件事
 

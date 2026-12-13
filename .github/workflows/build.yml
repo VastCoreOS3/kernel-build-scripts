@@ -17,6 +17,10 @@ on:
           - sukisu
           - none
         default: mambosu
+      susfs:
+        description: "额外打 SUSFS 内核补丁（需配合 KSU）"
+        type: boolean
+        default: false
 
 concurrency:
   group: build-alioth-${{ inputs.kernel_ref }}
@@ -26,6 +30,7 @@ env:
   KERNEL_OWNER_REPO: VastCoreOS3/Kernel_Xiaomi_SM8250_A15
   KERNEL_DIR: ${{ github.workspace }}/kernel
   KSU_TYPE: ${{ inputs.ksu }}
+  WITH_SUSFS: ${{ inputs.susfs }}
   PROTON_TAG: "20210522"
 
 jobs:

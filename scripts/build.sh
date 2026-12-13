@@ -56,6 +56,36 @@ case "$KSU_TYPE" in
     ;;
 esac
 
+if [ "$WITH_SUSFS" = "true" ]; then
+  if [ ! -f "$SUSFS_PATCH" ] || [ ! -d "$REPO_ROOT/susfs/tree" ]; then
+    echo "[ERR] SUSFS 文件缺失：$SUSFS_PATCH 或 $REPO_ROOT/susfs/tree" >&2
+    exit 1
+  fi
+  log "复制 SUSFS 源文件（fs/susfs.c、include/linux/susfs*.h）"
+  cp -a "$REPO_ROOT/susfs/tree/." "$KERNEL_DIR/" || {
+    echo "[ERR] 复制 SUSFS 源文件失败" >&2; exit 1
+  }
+  if grep -q 'CONFIG_KSU_SUSFS' fs/Makefile; then
+    echo "[SKIP] 内核已含 SUSFS 补丁"
+  else
+    log "打 SUSFS 内核补丁（$(basename "$SUSFS_PATCH")）"
+    # -F0：不允许任何模糊匹配，一处打不上立刻失败，避免半套补丁进内核
+    if ! patch -p1 -F0 --forward --batch < "$SUSFS_PATCH"; then
+      echo "[ERR] SUSFS 内核补丁未能干净套用，请先 rebase 到当前内核版本" >&2
+      exit 1
+    fi
+  fi
+  if [ -n "$SUSFS_KSU_PATCH" ]; then
+    log "打 KSU 侧 SUSFS 补丁（$(basename "$SUSFS_KSU_PATCH")）"
+    if ! ( cd KernelSU && patch -p1 -F0 --forward --batch < "$SUSFS_KSU_PATCH" ); then
+      echo "[ERR] KSU 侧 SUSFS 补丁套用失败（多半是 KSU 版本不匹配）" >&2
+      exit 1
+    fi
+  elif [ "$KSU_TYPE" != "none" ]; then
+    echo "[WARN] 未提供 SUSFS_KSU_PATCH：内核有了 SUSFS 接口，但 KSU 无法调用" >&2
+  fi
+fi
+
 log "固定内核版本号（${KERNEL_BASE_VERSION:-保持自带}）"
 python3 "$SCRIPT_DIR/patch_version.py" "$KERNEL_DIR"
 

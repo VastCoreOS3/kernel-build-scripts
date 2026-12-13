@@ -66,6 +66,14 @@ BAKASU_SETUP_URL="${BAKASU_SETUP_URL:-https://raw.githubusercontent.com/Baka-SU/
 SUKISU_REF="${SUKISU_REF:-v3.0.0}"
 SUKISU_SETUP_URL="${SUKISU_SETUP_URL:-https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/$SUKISU_REF/kernel/setup.sh}"
 
+# ---------- SUSFS（可选，需配合 KSU） ----------
+# 内核侧补丁是本仓库自带的（已按 alioth 源码 rebase，-F0 可 100% 干净套用）
+WITH_SUSFS="${WITH_SUSFS:-false}"
+SUSFS_PATCH="${SUSFS_PATCH:-$REPO_ROOT/susfs/50_add_susfs_in_kernel-4.19.patch}"
+# KSU 侧补丁：把 SUSFS 的能力接到 KernelSU。留空则只给内核打补丁（SUSFS 功能无法被 KSU 调用）
+SUSFS_KSU_PATCH="${SUSFS_KSU_PATCH:-}"
+export WITH_SUSFS SUSFS_PATCH SUSFS_KSU_PATCH
+
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 
