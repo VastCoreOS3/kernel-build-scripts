@@ -24,6 +24,7 @@ env:
   KERNEL_OWNER_REPO: VastCoreOS3/kernel_xiaomi_sm8250_mod
   KERNEL_DIR: ${{ github.workspace }}/kernel
   WITH_MAMBOSU: ${{ inputs.with_mambosu }}
+  PROTON_TAG: "20210522"
 
 jobs:
   build:
@@ -42,6 +43,14 @@ jobs:
           path: kernel
           fetch-depth: 1
           submodules: false
+
+      - name: Cache toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: proton-clang-${{ env.PROTON_TAG }}-${{ hashFiles('toolchains/*.sha256') }}
+          restore-keys: |
+            proton-clang-${{ env.PROTON_TAG }}-
 
       - name: Setup runner (deps + swap)
         run: bash scripts/setup-env.sh

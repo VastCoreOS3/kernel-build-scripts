@@ -2,5 +2,7 @@
 /.toolchain/
 /.anykernel/
 /kernel/
+/dist/
+/toolchains/*.tar.gz
 *.zip
 build.log

@@ -12,10 +12,19 @@ KERNEL_DIR="${KERNEL_DIR:-$REPO_ROOT/kernel}"
 KERNEL_REPO_URL="${KERNEL_REPO_URL:-https://github.com/VastCoreOS3/kernel_xiaomi_sm8250_mod.git}"
 KERNEL_REF="${KERNEL_REF:-android15-lineage22-mod}"
 
-# ---------- 工具链 ----------
+# ---------- 工具链（proton-clang） ----------
 PROTON_TAG="${PROTON_TAG:-20210522}"
 TOOLCHAIN_ROOT="${TOOLCHAIN_ROOT:-$REPO_ROOT/.toolchain}"
-CLANG_DIR="${CLANG_DIR:-$TOOLCHAIN_ROOT/proton-clang/proton-clang-$PROTON_TAG}"
+# 本地预置的 tar.gz 放这里；vendor-deps 算出的 sha256 也提交在这
+TOOLCHAIN_DIR="${TOOLCHAIN_DIR:-$REPO_ROOT/toolchains}"
+TARBALL_NAME="proton-clang-$PROTON_TAG.tar.gz"
+CLANG_DIR="${CLANG_DIR:-$TOOLCHAIN_ROOT/proton-clang-$PROTON_TAG}"
+
+# 下载源优先级：本仓库 Release 资产 > 自家 fork > 原作者
+MIRROR_REPO="${MIRROR_REPO:-VastCoreOS3/kernel-build-scripts}"
+RELEASE_TAG="${RELEASE_TAG:-toolchain-$PROTON_TAG}"
+PROTON_FORK="${PROTON_FORK:-VastCoreOS3/proton-clang}"
+PROTON_UPSTREAM="${PROTON_UPSTREAM:-kdrag0n/proton-clang}"
 
 # ---------- 编译参数 ----------
 OUT_DIR="${OUT_DIR:-out}"
@@ -27,6 +36,14 @@ MAKE_ARGS="ARCH=arm64 SUBARCH=arm64 O=$OUT_DIR CC=clang \
   CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
   CLANG_TRIPLE=aarch64-linux-gnu-"
+
+# ---------- AnyKernel3 ----------
+# 优先用仓库内的 anykernel3/（就不再联网）；没有才 clone
+SRC_AK="${SRC_AK:-$REPO_ROOT/anykernel3}"
+AK_DIR="${AK_DIR:-$REPO_ROOT/.anykernel}"
+AK_REPO="${AK_REPO:-https://github.com/VastCoreOS3/AnyKernel3.git}"
+AK_BRANCH="${AK_BRANCH:-kona}"
+AK_COMMIT="${AK_COMMIT:-1ae369a5004c1a577e9d1aa68f49d0c4f8627fc6}"
 
 # ---------- KSU（MamboSU，可选） ----------
 WITH_MAMBOSU="${WITH_MAMBOSU:-false}"

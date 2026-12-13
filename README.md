@@ -1,6 +1,6 @@
 # kernel-build-scripts
 
-alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在内核仓库，构建脚本在这个仓库**。
+alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在内核仓库，构建脚本与依赖在这个仓库**。
 
 配套内核仓库：[VastCoreOS3/kernel_xiaomi_sm8250_mod](https://github.com/VastCoreOS3/kernel_xiaomi_sm8250_mod)（分支 `android15-lineage22-mod`）
 
@@ -8,17 +8,42 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 
 ```
 .
-├── .github/workflows/build.yml   # 唯一构建入口：手动触发，先 checkout 内核仓库再调用脚本
+├── .github/workflows/
+│   ├── build.yml                 # 构建入口：手动触发，checkout 内核仓库后调脚本
+│   └── vendor-deps.yml           # 维护用：把依赖“搬进本仓库”（防上游失效）
+├── anykernel3/                   # 仓库内的 AnyKernel3（由 vendor-deps 生成）
+├── toolchains/                   # proton-clang 的 sha256 校验和（tar 包不进 git）
 ├── scripts/
 │   ├── env.sh                    # 公共变量与默认值（所有脚本 source 它）
 │   ├── setup-env.sh              # 安装编译依赖 + 建 swap
-│   ├── toolchain.sh              # 下载 proton-clang 20210522
+│   ├── toolchain.sh              # 获取 proton-clang（三级源 + 校验）
 │   ├── patch_mkcompile_h.py      # 固定 LINUX_COMPILER 为官核字符串（幂等）
 │   ├── build.sh                  # 配置 + 编译（可选集成 MamboSU），产出 Image
-│   └── pack.sh                   # 用 AnyKernel3(kona) 把 Image 打成可刷入 zip
-├── .gitignore
+│   └── pack.sh                   # 用 AnyKernel3 把 Image 打成可刷入 zip
 └── README.md
 ```
+
+## 依赖自持（防失效）
+
+两个外部依赖都可能哪天被删，所以做了三层保险：
+
+| 依赖 | 体积 | 处理方式 |
+|---|---|---|
+| AnyKernel3（kona） | 约 3 MB | 直接提交进仓库 `anykernel3/`，`pack.sh` 优先用它，**完全离线** |
+| proton-clang 20210522 | 约 450 MB | 太大不能进 git（单文件 100 MB 限制）→ 作为**本仓库 Release 资产** `toolchain-20210522` 保存，仓库里只提交它的 sha256 |
+
+另外两个上游都已 fork 到自己账号（`VastCoreOS3/AnyKernel3`、`VastCoreOS3/proton-clang`），上游删库也不影响。
+
+**初始化一次**：Actions 页面 → **Vendor Dependencies** → Run workflow（两个开关都开）。跑完后仓库里就有 `anykernel3/`、`toolchains/*.sha256` 和对应的 Release 资产。
+
+之后 `toolchain.sh` 的取包顺序（命中即停）：
+
+1. `toolchains/proton-clang-20210522.tar.gz`（本地预置，**严格校验**）
+2. 本仓库 Release 资产（**严格校验**）
+3. `VastCoreOS3/proton-clang` 的 tag 归档
+4. `kdrag0n/proton-clang` 原仓库归档
+
+> 3、4 是 GitHub 按需打包的归档，字节可能与原包不同，这种情况只告警不报错；1、2 是同一份文件，校验不过直接判失败。
 
 ## 用 GitHub Actions 构建
 
@@ -36,7 +61,9 @@ Actions 页面 → **Build Alioth Kernel** → Run workflow，参数：
 - `Alioth_AnyKernel3_<MamboSU|Stock>_<日期>-<短提交号>`：可刷入 zip（`make_zip` 打开时）
 - `build-log`：完整编译日志
 
-> workflow 在本仓库里，所以**内核仓库推送不会自动触发构建**（跨仓库自动触发需要 PAT + `repository_dispatch`）。要么手动 Run，要么后续给本仓库加一个带凭据的 dispatch 监听。
+工具链会缓存（`actions/cache`，key 跟着 sha256 走），不必每次重下 450 MB。
+
+> workflow 在本仓库里，所以**内核仓库推送不会自动触发构建**（跨仓库自动触发需要 PAT + `repository_dispatch`）。要自动构建，需要手动 Run，或后面给本仓库加一个带 PAT 的 dispatch 监听。
 
 ## 本地构建
 
@@ -51,7 +78,7 @@ export KERNEL_DIR="$PWD/kernel"
 # 2. 环境（装依赖 + swap；桌面机可 SWAP_SIZE=0 跳过 swap）
 bash scripts/setup-env.sh
 
-# 3. 工具链
+# 3. 工具链（自动三级源回退）
 bash scripts/toolchain.sh
 
 # 4. 编译（WITH_MAMBOSU=true 则集成 MamboSU，默认 false）
@@ -61,7 +88,9 @@ WITH_MAMBOSU=false JOBS=$(nproc) bash scripts/build.sh
 bash scripts/pack.sh
 ```
 
-## 脚本与环境变量
+想完全离线：把 `proton-clang-20210522.tar.gz` 放到 `toolchains/`，拉好 `anykernel3/`，再把 `.toolchain/proton-clang-20210522` 准备好即可。
+
+## 环境变量
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
@@ -72,6 +101,10 @@ bash scripts/pack.sh
 | `WITH_MAMBOSU` | `false` | 是否集成 MamboSU |
 | `LOCALVERSION` | `-g<12 位提交号>` | `uname -r` 后缀 |
 | `PROTON_TAG` | `20210522` | proton-clang 版本 |
+| `MIRROR_REPO` | `VastCoreOS3/kernel-build-scripts` | Release 资产所在仓库 |
+| `TOOLCHAIN_DIR` | `./toolchains` | 本地 tar 包与校验和目录 |
+| `SRC_AK` | `./anykernel3` | 仓库内 AnyKernel3 目录 |
+| `AK_REPO` / `AK_COMMIT` | fork / `1ae369a` | 没有 `anykernel3/` 时的 clone 兜底 |
 | `SWAP_SIZE` | `5G` | `setup-env.sh` 建的 swap，`0` 跳过 |
 | `ZIP_NAME` | 自动 | 自定义 zip 名 |
 
@@ -85,3 +118,4 @@ bash scripts/pack.sh
 - 只适用于 **MIUI / HyperOS**（alioth / 红米 K40 / POCO F3 / 小米 11X）。刷到 AOSP 系 ROM 会黑屏。
 - zip 只替换 `Image`，**不动 dtb / dtbo**。
 - 本仓库不含内核源码；内核遵循 GPL-2.0，脚本同样 GPL-2.0。
+- `anykernel3/` 里是 [@liyafe1997](https://github.com/liyafe1997/AnyKernel3) 的 AnyKernel3，proton-clang 来自 [@kdrag0n](https://github.com/kdrag0n/proton-clang)，均按原许可证分发。
