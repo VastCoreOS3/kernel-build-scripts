@@ -60,7 +60,7 @@ MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
 KSU_REF="${KSU_REF:-v3.3.2}"
 KSU_SETUP_URL="${KSU_SETUP_URL:-https://raw.githubusercontent.com/tiann/KernelSU/$KSU_REF/kernel/setup.sh}"
 # BakaSU
-BAKASU_REF="${BAKASU_REF:-v4.1.0}"
+BAKASU_REF="${BAKASU_REF:-v4.2.0-rc3}"  # rc1 起内置 KSU_SUSFS 开关
 BAKASU_SETUP_URL="${BAKASU_SETUP_URL:-https://raw.githubusercontent.com/Baka-SU/BakaSU/$BAKASU_REF/kernel/setup.sh}"
 # SukiSU
 SUKISU_REF="${SUKISU_REF:-v3.0.0}"

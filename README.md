@@ -134,7 +134,7 @@ bash scripts/pack.sh
 |---|---|---|
 | `mambosu` | `VastCoreOS3/KernelSU` @ `xxksu`（hookless） | `KSU`、`KSU_TAMPER_SYSCALL_TABLE` |
 | `official` | `tiann/KernelSU` @ `v3.3.2` | `KSU`、`KPROBES` |
-| `bakasu` | `Baka-SU/BakaSU` @ `v4.1.0` | `KSU` |
+| `bakasu` | `Baka-SU/BakaSU` @ `v4.2.0-rc3` | `KSU`、`KSU_MANUAL_HOOK`（关掉 GKI 专用的 `KSU_TRACEPOINT_HOOK`） |
 | `sukisu` | `SukiSU-Ultra/SukiSU-Ultra` @ `v3.0.0` | `KSU`、`KPROBES` |
 | `none` | — | 纯净内核，不带 root |
 
@@ -144,7 +144,18 @@ bash scripts/pack.sh
 
 内核侧补丁已入库：`susfs/50_add_susfs_in_kernel-4.19.patch`（19 个文件、686 行），取自 `susfs4ksu` 的 `kernel-4.19` 分支，并已按本内核源码 rebase（原版在 `fs/namei.c`、`fs/proc/task_mmu.c`、`include/linux/sched.h` 三处打不上）。套用用 `patch -p1 -F0`，**任何一处模糊匹配都会立刻失败退出**，不会把半套补丁编进内核。配套源文件 `fs/susfs.c`、`include/linux/susfs.h`、`include/linux/susfs_def.h` 放在 `susfs/tree/` 下，构建时复制进内核树。
 
-**已知缺口：KSU 侧补丁还没适配。** `susfs4ksu` 提供的 `10_enable_susfs_for_ksu.patch` 是针对老版 KernelSU 写的，实测对 `tiann/KernelSU v3.3.2`、`Baka-SU`、`VastCoreOS3` 的 `xxksu` 分支都大面积失败（`kernel/Makefile`、`kernel/selinux/*` 结构已变）。所以现在打开 `WITH_SUSFS` 只能得到内核接口，KSU 无法调用、`ksu_susfs` 工具也用不上。
+**各 KSU 的 SUSFS 支持情况（实测 Kconfig 符号）：**
+
+| KSU | 版本 | 内置 `KSU_SUSFS` | 结论 |
+|---|---|---|---|
+| `bakasu` | `v4.2.0-rc1` 起 | ✅ | 可用组合：`ksu=bakasu` + `susfs=true` |
+| `official` | `v3.3.2` | ❌ | 只能靠外部 KSU 侧补丁，见下 |
+| `sukisu` | `v3.0.0` | ❌ | 同上 |
+| `mambosu` | `xxksu` | ❌ | 同上 |
+
+BakaSU 的 `KSU_SUSFS` 帮助文字写得很直白：“This KSU driver support it for 4.3+ in KSU side, But the kernel side susfs compatibility MUST completed by yourself” —— 正好由本仓库的内核侧补丁补上。注意它的 hook 方式是 `choice`，默认 `KSU_TRACEPOINT_HOOK` 只支持 GKI2(5.10+)，脚本已自动切到 `KSU_MANUAL_HOOK`。
+
+**已知缺口：其余 KSU 的侧补丁还没适配。** `susfs4ksu` 提供的 `10_enable_susfs_for_ksu.patch` 是针对老版 KernelSU 写的，实测对 `tiann/KernelSU v3.3.2`、`Baka-SU`、`VastCoreOS3` 的 `xxksu` 分支都大面积失败（`kernel/Makefile`、`kernel/selinux/*` 结构已变）。所以现在打开 `WITH_SUSFS` 只能得到内核接口，KSU 无法调用、`ksu_susfs` 工具也用不上。
 
 需要时用 `SUSFS_KSU_PATCH=/path/to/xxx.patch` 挂上自己移植的 KSU 侧补丁，脚本会在 KSU 源码目录里以同样的 `-F0` 严格套用。
 

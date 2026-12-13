@@ -42,7 +42,10 @@ case "$KSU_TYPE" in
     install_ksu "官方 KernelSU" "$KSU_SETUP_URL" "$KSU_REF" -e KSU -e KPROBES
     ;;
   bakasu)
-    install_ksu "BakaSU" "$BAKASU_SETUP_URL" "$BAKASU_REF" -e KSU
+    # BakaSU 把 hooking 方式做成了 choice：默认 KSU_TRACEPOINT_HOOK 只支持 GKI2(5.10+)，
+    # 4.19 非 GKI 必须切到 KSU_MANUAL_HOOK，否则编出来的内核没有可用的 syscall hook
+    install_ksu "BakaSU" "$BAKASU_SETUP_URL" "$BAKASU_REF" -e KSU \
+      -e KSU_MANUAL_HOOK -d KSU_TRACEPOINT_HOOK
     ;;
   sukisu)
     install_ksu "SukiSU" "$SUKISU_SETUP_URL" "$SUKISU_REF" -e KSU -e KPROBES
@@ -75,13 +78,28 @@ if [ "$WITH_SUSFS" = "true" ]; then
       exit 1
     fi
   fi
+  # KSU 侧必须自己能认 SUSFS（内置开关），否则内核有了接口也没人调用
+  if [ "$KSU_TYPE" = "bakasu" ]; then
+    if grep -q 'config KSU_SUSFS' KernelSU/kernel/Kconfig 2>/dev/null; then
+      scripts/config --file "arch/arm64/configs/$DEFCONFIG" -e KSU_SUSFS
+      echo "[OK] 已打开 KSU_SUSFS（BakaSU 内置）"
+    else
+      echo "[ERR] 当前 BakaSU 版本没有内置 KSU_SUSFS，请用 BAKASU_REF>=v4.2.0-rc1" >&2
+      exit 1
+    fi
+  elif [ "$KSU_TYPE" != "none" ] && [ -z "$SUSFS_KSU_PATCH" ]; then
+    echo "[ERR] KSU_TYPE=$KSU_TYPE 没有内置 SUSFS，且未提供 SUSFS_KSU_PATCH" >&2
+    echo "      可用组合：ksu=bakasu（内置 SUSFS）或 ksu=none（只给内核打补丁）" >&2
+    exit 1
+  fi
+
   if [ -n "$SUSFS_KSU_PATCH" ]; then
     log "打 KSU 侧 SUSFS 补丁（$(basename "$SUSFS_KSU_PATCH")）"
     if ! ( cd KernelSU && patch -p1 -F0 --forward --batch < "$SUSFS_KSU_PATCH" ); then
       echo "[ERR] KSU 侧 SUSFS 补丁套用失败（多半是 KSU 版本不匹配）" >&2
       exit 1
     fi
-  elif [ "$KSU_TYPE" != "none" ]; then
+  elif [ "$KSU_TYPE" != "none" ] && [ "$KSU_TYPE" != "bakasu" ]; then
     echo "[WARN] 未提供 SUSFS_KSU_PATCH：内核有了 SUSFS 接口，但 KSU 无法调用" >&2
   fi
 fi
