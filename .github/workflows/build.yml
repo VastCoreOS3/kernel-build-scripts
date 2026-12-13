@@ -59,31 +59,36 @@ jobs:
         run: bash scripts/toolchain.sh
 
       - name: Build kernel
+        id: build
         run: bash scripts/build.sh
-
-      - name: Package AnyKernel3 zip
-        if: inputs.make_zip
-        run: bash scripts/pack.sh
 
       - name: Resolve artifact tag
         id: meta
-        run: echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        if: ${{ !cancelled() }}
+        run: echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Image
-        if: success()
+      # Image 先上传：后面打包/上传 zip 即使失败，也不至于白编一次
+      - name: Upload kernel Image
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: Alioth_Kernel_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
           path: kernel/out/arch/arm64/boot/Image
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Package AnyKernel3 zip
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.make_zip }}
+        run: bash scripts/pack.sh
 
       - name: Upload AnyKernel3 zip
-        if: success() && inputs.make_zip
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.make_zip }}
         uses: actions/upload-artifact@v4
         with:
           name: Alioth_AnyKernel3_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
-          path: "*.zip"
+          path: Kernel_MIUI_alioth_*.zip
           if-no-files-found: error
+          retention-days: 14
 
       - name: Show build tail
         if: always()
