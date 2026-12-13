@@ -74,8 +74,7 @@ jobs:
           TAG="toolchain-$PROTON_TAG"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
             --title "proton-clang $PROTON_TAG（本仓库镜像）" \
-            --notes "自持镜像，供 Build Alioth Kernel 工作流下载，防止上游仓库失效。来源：$PROTON_SRC @ $PROTON_TAG" \
-            --latest=false
+            --notes "自持镜像，供 Build Alioth Kernel 工作流下载，防止上游仓库失效。来源：$PROTON_SRC @ $PROTON_TAG"
           gh release upload "$TAG" "dist/proton-clang-$PROTON_TAG.tar.gz" --clobber
           gh release upload "$TAG" "toolchains/proton-clang-$PROTON_TAG.sha256" --clobber
 

@@ -25,25 +25,27 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 
 ## 依赖自持（防失效）
 
-两个外部依赖都可能哪天被删，所以做了三层保险：
+两个外部依赖都可能哪天被删，所以都做了“自有副本”，**仓库开箱即用，不需要额外初始化**：
 
-| 依赖 | 体积 | 处理方式 |
+| 依赖 | 体积 | 存放位置 |
 |---|---|---|
-| AnyKernel3（kona） | 约 3 MB | 直接提交进仓库 `anykernel3/`，`pack.sh` 优先用它，**完全离线** |
-| proton-clang 20210522 | 约 450 MB | 太大不能进 git（单文件 100 MB 限制）→ 作为**本仓库 Release 资产** `toolchain-20210522` 保存，仓库里只提交它的 sha256 |
+| AnyKernel3（kona @ `1ae369a`） | 约 3 MB | 直接提交进仓库 `anykernel3/`（含 busybox / magiskboot / magiskpolicy 等二进制），`pack.sh` 优先用它，**完全离线** |
+| proton-clang 20210522 | 约 448 MB | 太大不能进 git（单文件 100 MB 上限）→ 存为**本仓库 Release 资产** `toolchain-20210522`，仓库里提交它的 sha256 |
 
 另外两个上游都已 fork 到自己账号（`VastCoreOS3/AnyKernel3`、`VastCoreOS3/proton-clang`），上游删库也不影响。
 
-**初始化一次**：Actions 页面 → **Vendor Dependencies** → Run workflow（两个开关都开）。跑完后仓库里就有 `anykernel3/`、`toolchains/*.sha256` 和对应的 Release 资产。
-
-之后 `toolchain.sh` 的取包顺序（命中即停）：
+`toolchain.sh` 的取包顺序（命中即停）：
 
 1. `toolchains/proton-clang-20210522.tar.gz`（本地预置，**严格校验**）
-2. 本仓库 Release 资产（**严格校验**）
+2. 本仓库 Release 资产 `toolchain-20210522`（**严格校验**）
 3. `VastCoreOS3/proton-clang` 的 tag 归档
 4. `kdrag0n/proton-clang` 原仓库归档
 
-> 3、4 是 GitHub 按需打包的归档，字节可能与原包不同，这种情况只告警不报错；1、2 是同一份文件，校验不过直接判失败。
+> 3、4 是 GitHub 按需打包的归档，字节可能与原包不同，这种情况只告警不报错；1、2 是同一份文件（当前 sha256 `1ccc9561…72e8ed`），校验不过直接判失败。
+
+`toolchains/` 里预置了同名 tar 包时优先用它，所以也能做到完全离线：把包放进去即可。
+
+需要更新/重建这些副本时，跑一次 **Vendor Dependencies** 工作流（`vendor-deps.yml`），它会重新拷 AnyKernel3、重传工具链资产、重算 sha256 后提交。
 
 ## 用 GitHub Actions 构建
 
