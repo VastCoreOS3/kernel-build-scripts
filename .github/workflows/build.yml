@@ -18,7 +18,6 @@ concurrency:
 
 env:
   KERNEL_OWNER_REPO: VastCoreOS3/Kernel_Xiaomi_SM8250_A15
-  KERNEL_DIR: ${{ github.workspace }}/kernel
   WITH_MAMBOSU: ${{ inputs.with_mambosu }}
   PROTON_TAG: "20210522"
 
@@ -75,10 +74,6 @@ jobs:
           path: Kernel_MIUI_alioth_*.zip
           if-no-files-found: error
           retention-days: 14
-
-      - name: Show build tail
-        if: always()
-        run: tail -40 kernel/build.log 2>/dev/null || echo "未找到 build.log"
 
       - name: Upload build log
         if: always()

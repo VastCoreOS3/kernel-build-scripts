@@ -9,9 +9,8 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 ```
 .
 ├── .github/workflows/
-│   ├── build.yml                 # 构建入口：手动触发，checkout 内核仓库后调脚本
-│   └── vendor-deps.yml           # 维护用：把依赖“搬进本仓库”（防上游失效）
-├── anykernel3/                   # 仓库内的 AnyKernel3（由 vendor-deps 生成）
+│   └── build.yml                 # 构建入口：手动触发，checkout 内核仓库后调脚本
+├── anykernel3/                   # 仓库内的 AnyKernel3（精简版，离线用）
 ├── toolchains/                   # proton-clang 的 sha256 校验和（tar 包不进 git）
 ├── scripts/
 │   ├── env.sh                    # 公共变量与默认值（所有脚本 source 它）
@@ -29,10 +28,10 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 
 | 依赖 | 体积 | 存放位置 |
 |---|---|---|
-| AnyKernel3（kona @ `1ae369a`，已精简） | 约 1.7 MB | 直接提交进仓库 `anykernel3/`（busybox + magiskboot），`pack.sh` 优先用它，**完全离线** |
+| AnyKernel3（kona @ `1ae369a`，已精简） | 约 1.7 MB | 直接提交进仓库 `anykernel3/`（busybox + magiskboot），`pack.sh` 只用它，**完全离线** |
 | proton-clang 20210522 | 约 448 MB | 太大不能进 git（单文件 100 MB 上限）→ 存为**本仓库 Release 资产** `toolchain-20210522`，仓库里提交它的 sha256 |
 
-另外两个上游都已 fork 到自己账号（`VastCoreOS3/AnyKernel3`、`VastCoreOS3/proton-clang`），上游删库也不影响。
+proton-clang 另有自家 fork（`VastCoreOS3/proton-clang`）作为取包兜底，上游删库也不影响。
 
 `toolchain.sh` 的取包顺序（命中即停）：
 
@@ -53,12 +52,13 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 - `tools/ak3-core.sh` 只保留 magiskboot 路径：去掉 mkimage / unpackelf / elftool / mboot / rkcrc / mkbootimg / mkmtkhdr / futility / AVB 签名 / nandwrite / dumpimage 分支。
 - 去掉 `vendor_boot`、`vendor_dlkm`、`dtbo` 相关（`flash_generic`、`flash_dtbo`）与 ramdisk 解包/重打包（本内核不碰 ramdisk），以及 `patch_*` 系列文本改写函数。
 - `anykernel.sh` 去掉 6 种 ROM 的 `ro.build.flavor` 识别打印和注释掉的 vendor_boot 段落；`device.name` 只留 `alioth` / `aliothin`。
+- 去掉与本包无关的分支：`do.modules` / `do.systemless`（不打任何 `.ko`，连带 `modules/` 占位目录与 Magisk 模块生成代码）、`supported.versions` / `supported.patchlevels` 检查（本内核不分版本）、32 位 busybox 目录探测、`patch/` 与 `ramdisk/` 占位目录。
 - 保留：A/B 槽位探测、`boot` 分区路径解析、Magisk 已修补 ramdisk 时的内核同步处理（避免刷完丢 root）、镜像超分区大小校验。
 
 > 副作用：**不支持**刷 dtb / dtbo / vendor_boot，也不支持在 ramdisk 里塞文件。需要这些能力时，从 git 历史里取 `704f9d6` 之前的 `anykernel3/`，或直接用上游 AnyKernel3。
 
 
-依赖已实物入库，构建不再依赖任何上游仓库存活。要换版本（例如升级 proton-clang）时手动替换 `anykernel3/` 与 `toolchains/*.sha256` 并重新上传 Release 资产即可，不设自动化流程——避免误跑时用上游完整版覆盖掉精简后的 `anykernel3/`。
+依赖已实物入库，构建与打包都不依赖任何上游仓库存活。要换版本（例如升级 proton-clang）时手动替换 `anykernel3/` 与 `toolchains/*.sha256` 并重新上传 Release 资产即可，不设自动化流程——避免误跑时用上游完整版覆盖掉精简后的 `anykernel3/`。
 
 ## 用 GitHub Actions 构建
 
@@ -93,7 +93,7 @@ export KERNEL_DIR="$PWD/kernel"
 # 2. 环境（装依赖 + swap；桌面机可 SWAP_SIZE=0 跳过 swap）
 bash scripts/setup-env.sh
 
-# 3. 工具链（自动三级源回退）
+# 3. 工具链（Release 资产 → fork → 上游，命中即停）
 bash scripts/toolchain.sh
 
 # 4. 编译（WITH_MAMBOSU=true 则集成 MamboSU，默认 false）
@@ -119,8 +119,7 @@ bash scripts/pack.sh
 | `PROTON_TAG` | `20210522` | proton-clang 版本 |
 | `MIRROR_REPO` | `VastCoreOS3/kernel-build-scripts` | Release 资产所在仓库 |
 | `TOOLCHAIN_DIR` | `./toolchains` | 本地 tar 包与校验和目录 |
-| `SRC_AK` | `./anykernel3` | 仓库内 AnyKernel3 目录 |
-| `AK_REPO` / `AK_COMMIT` | fork / `1ae369a` | 没有 `anykernel3/` 时的 clone 兜底 |
+| `SRC_AK` | `./anykernel3` | 仓库内 AnyKernel3 目录（缺失即报错） |
 | `SWAP_SIZE` | `5G` | `setup-env.sh` 建的 swap，`0` 跳过 |
 | `ZIP_NAME` | 自动 | 自定义 zip 名 |
 

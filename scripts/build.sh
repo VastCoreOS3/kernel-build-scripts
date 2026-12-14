@@ -43,9 +43,9 @@ log "固定 LINUX_COMPILER 字符串"
 python3 "$SCRIPT_DIR/patch_mkcompile_h.py" "$KERNEL_DIR"
 sh -n scripts/mkcompile_h
 
+# 4.19 的 scripts/mkcompile_h 只认 KBUILD_COMPILER_STRING（没有 KBUILD_LINKER_STRING）
 KBUILD_COMPILER_STRING="$(clang --version | head -n 1 | perl -pe 's/\(http.*?\)//gs' | sed -e 's/  */ /g' -e 's/[[:space:]]*$//')"
-KBUILD_LINKER_STRING="$(aarch64-linux-gnu-ld --version | head -n 1 | perl -pe 's/\(http.*?\)//gs' | sed -e 's/  */ /g' -e 's/[[:space:]]*$//' | sed 's/(compatible with [^)]*)//')"
-export KBUILD_COMPILER_STRING KBUILD_LINKER_STRING
+export KBUILD_COMPILER_STRING
 
 log "编译信息"
 say "内核版本     : ${KERNEL_BASE_VERSION:-内核自带}"
@@ -53,7 +53,6 @@ say "内核提交     : $KERNEL_COMMIT"
 say "MamboSU      : $WITH_MAMBOSU"
 say "LOCALVERSION : $LOCALVERSION"
 say "Compiler     : $KBUILD_COMPILER_STRING"
-say "Linker       : $KBUILD_LINKER_STRING"
 
 T0=$SECONDS
 

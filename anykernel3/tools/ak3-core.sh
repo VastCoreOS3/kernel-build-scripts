@@ -30,15 +30,6 @@ abort() {
   exit 1;
 }
 
-# contains <string> <substring>
-contains() {
-  [ "${1#*$2}" != "$1" ];
-}
-
-# file_getprop <file> <property>
-file_getprop() {
-  grep "^$2=" "$1" | tail -n1 | cut -d= -f2-;
-}
 ###
 
 ### dump_boot functions:
@@ -78,25 +69,16 @@ split_boot() {
 ### write_boot functions:
 # flash_boot (build and write image only)
 flash_boot() {
-  local i kernel ramdisk comp nocompflag magisk_patched rc;
+  local i kernel ramdisk comp magisk_patched rc;
 
   cd $home;
-  for i in Image Image.gz Image.gz-dtb Image.bz2 Image.bz2-dtb Image.lz4 Image.lz4-dtb \
-           Image.lzma Image.lzma-dtb Image.xz Image.xz-dtb Image.fit zImage zImage-dtb; do
-    if [ -f $i ]; then
-      kernel=$home/$i;
-      break;
-    fi;
-  done;
-  [ "$kernel" ] || kernel=$(ls $split_img/kernel* 2>/dev/null | grep -v 'kernel_dtb' | tail -n1);
+  kernel=$home/Image;
+  [ -f "$kernel" ] || kernel=$(ls $split_img/kernel* 2>/dev/null | grep -v 'kernel_dtb' | tail -n1);
   ramdisk=$(ls $split_img/ramdisk.cpio* 2>/dev/null | tail -n1);
 
   cd $split_img;
   [ "$kernel" ] && [ "$kernel" != "$PWD/kernel" ] && cp -f $kernel kernel;
   [ "$ramdisk" ] && [ "$ramdisk" != "$PWD/ramdisk.cpio" ] && cp -f $ramdisk ramdisk.cpio;
-  [ -f $home/dtb ] && cp -f $home/dtb dtb;
-  [ -f $home/dt ] && cp -f $home/dt extra;
-  [ -f $home/recovery_dtbo ] && cp -f $home/recovery_dtbo recovery_dtbo;
 
   # Magisk 修补过 ramdisk 时同步处理内核，避免刷完丢 root
   case $kernel in
@@ -122,16 +104,10 @@ flash_boot() {
     ;;
   esac;
 
-  case $ramdisk_compression in
-    none|cpio) nocompflag="-n";;
-  esac;
-  case $patch_vbmeta_flag in
-    auto|"") [ "$PATCHVBMETAFLAG" ] || export PATCHVBMETAFLAG=false;;
-    1) export PATCHVBMETAFLAG=true;;
-    *) export PATCHVBMETAFLAG=false;;
-  esac;
+  # 不重打包 vbmeta flag：MIUI 上改它会让 AVB 状态和官方不一致
+  export PATCHVBMETAFLAG=false;
 
-  $bin/magiskboot repack $nocompflag $bootimg $home/boot-new.img; rc=$?;
+  $bin/magiskboot repack $bootimg $home/boot-new.img; rc=$?;
   unset PATCHVBMETAFLAG;
   if [ "$rc" != 0 ]; then
     abort "Repacking image failed. Aborting...";
@@ -157,17 +133,12 @@ flash_boot() {
   fi;
 }
 
-# write_boot (split then flash，供 anykernel.sh 一步调用)
-write_boot() {
-  split_boot;
-  flash_boot;
-}
 ###
 
 ### configuration/setup functions:
 # setup_ak
 setup_ak() {
-  local parttype name part mtdmount mtdpart mtdname target;
+  local parttype name part target;
 
   # slot detection enabled by is_slot_device=1 or auto (from anykernel.sh)
   case $is_slot_device in
@@ -198,51 +169,27 @@ setup_ak() {
     ;;
   esac;
 
-  # clean up any template placeholder files
+  # 只认 boot 分区：MIUI / HyperOS 的 kernel、ramdisk、dtb 都在 boot.img 里
   cd $home;
-  rm -f modules/system/lib/modules/placeholder patch/placeholder ramdisk/placeholder;
-  rmdir -p modules patch ramdisk 2>/dev/null;
-
-  # target block partition detection enabled by block=boot or auto (from anykernel.sh)
-  case $block in
-    auto|"") block=boot;;
-  esac;
-  parttype="";
-  case $block in
-    boot) parttype="ramdisk init_boot boot BOOT LNX android_boot bootimg";;
-    recovery) parttype="ramdisk_recovery recovery RECOVERY SOS android_recovery";;
-    vendor_boot) parttype="vendor_boot";;
-  esac;
-  if [ "$parttype" ]; then
-    for name in $parttype; do
-      for part in $name$slot $name; do
-        if [ -e /dev/block/by-name/$part ]; then
-          target=/dev/block/by-name/$part;
-        elif [ -e /dev/block/bootdevice/by-name/$part ]; then
-          target=/dev/block/bootdevice/by-name/$part;
-        elif [ -e /dev/block/platform/*/by-name/$part ]; then
-          target=/dev/block/platform/*/by-name/$part;
-        elif [ -e /dev/block/platform/*/*/by-name/$part ]; then
-          target=/dev/block/platform/*/*/by-name/$part;
-        elif [ -e /dev/$part ]; then
-          target=/dev/$part;
-        fi;
-        [ "$target" ] && break 2;
-      done;
+  parttype="ramdisk init_boot boot BOOT LNX android_boot bootimg";
+  for name in $parttype; do
+    for part in $name$slot $name; do
+      if [ -e /dev/block/by-name/$part ]; then
+        target=/dev/block/by-name/$part;
+      elif [ -e /dev/block/bootdevice/by-name/$part ]; then
+        target=/dev/block/bootdevice/by-name/$part;
+      elif [ -e /dev/block/platform/*/by-name/$part ]; then
+        target=/dev/block/platform/*/by-name/$part;
+      elif [ -e /dev/block/platform/*/*/by-name/$part ]; then
+        target=/dev/block/platform/*/*/by-name/$part;
+      elif [ -e /dev/$part ]; then
+        target=/dev/$part;
+      fi;
+      [ "$target" ] && break 2;
     done;
-    if [ "$target" ]; then
-      block=$(ls $target 2>/dev/null);
-    else
-      abort "Unable to determine $block partition. Aborting...";
-    fi;
-  else
-    if [ "$slot" ]; then
-      [ -e "$block$slot" ] && block=$block$slot;
-    fi;
-  fi;
-  if [ ! "$no_block_display" ]; then
-    ui_print "$block";
-  fi;
+  done;
+  [ "$target" ] || abort "Unable to determine $block partition. Aborting...";
+  block=$(ls $target 2>/dev/null);
 }
 ###
 

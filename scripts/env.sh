@@ -9,13 +9,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # ---------- 内核源码 ----------
 # CI 里由 workflow 把内核仓库 checkout 到 ./kernel；本地可 export KERNEL_DIR=/path/to/kernel
 KERNEL_DIR="${KERNEL_DIR:-$REPO_ROOT/kernel}"
-KERNEL_REPO_URL="${KERNEL_REPO_URL:-https://github.com/VastCoreOS3/Kernel_Xiaomi_SM8250_A15.git}"
-KERNEL_REF="${KERNEL_REF:-android15-lineage22-mod}"
 
 # ---------- 工具链（proton-clang） ----------
 PROTON_TAG="${PROTON_TAG:-20210522}"
 TOOLCHAIN_ROOT="${TOOLCHAIN_ROOT:-$REPO_ROOT/.toolchain}"
-# 本地预置的 tar.gz 放这里；vendor-deps 算出的 sha256 也提交在这
+# 本地预置的 tar.gz 与对应 .sha256 放这里
 TOOLCHAIN_DIR="${TOOLCHAIN_DIR:-$REPO_ROOT/toolchains}"
 TARBALL_NAME="proton-clang-$PROTON_TAG.tar.gz"
 CLANG_DIR="${CLANG_DIR:-$TOOLCHAIN_ROOT/proton-clang-$PROTON_TAG}"
@@ -31,19 +29,17 @@ OUT_DIR="${OUT_DIR:-out}"
 DEFCONFIG="${DEFCONFIG:-alioth_defconfig}"
 JOBS="${JOBS:-$(nproc --all 2>/dev/null || echo 4)}"
 
-MAKE_ARGS="ARCH=arm64 SUBARCH=arm64 O=$OUT_DIR CC=clang \
+# CROSS_COMPILE_COMPAT 不能省：defconfig 里 CONFIG_COMPAT_VDSO=y，
+# arch/arm64/kernel/vdso32 用 $(CROSS_COMPILE_COMPAT)gcc 编 32 位 vdso
+MAKE_ARGS="ARCH=arm64 O=$OUT_DIR CC=clang \
   CROSS_COMPILE=aarch64-linux-gnu- \
-  CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
   CLANG_TRIPLE=aarch64-linux-gnu-"
 
 # ---------- AnyKernel3 ----------
-# 优先用仓库内的 anykernel3/（就不再联网）；没有才 clone
+# AnyKernel3 已入库，打包全程离线；缺了就报错，不去网上找
 SRC_AK="${SRC_AK:-$REPO_ROOT/anykernel3}"
 AK_DIR="${AK_DIR:-$REPO_ROOT/.anykernel}"
-AK_REPO="${AK_REPO:-https://github.com/VastCoreOS3/AnyKernel3.git}"
-AK_BRANCH="${AK_BRANCH:-kona}"
-AK_COMMIT="${AK_COMMIT:-1ae369a5004c1a577e9d1aa68f49d0c4f8627fc6}"
 
 # ---------- KSU（MamboSU，可选） ----------
 WITH_MAMBOSU="${WITH_MAMBOSU:-false}"

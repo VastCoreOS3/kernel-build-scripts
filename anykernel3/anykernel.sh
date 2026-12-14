@@ -6,22 +6,16 @@
 # begin properties
 properties() { '
 do.devicecheck=0
-do.modules=0
-do.systemless=1
 do.cleanup=1
 do.cleanuponabort=0
 device.name1=alioth
 device.name2=aliothin
-supported.versions=
-supported.patchlevels=
+kernel.string=Alioth Kernel
 '; } # end properties
 
 # shell variables
 block=boot;
 is_slot_device=auto;
-ramdisk_compression=auto;
-patch_vbmeta_flag=auto;
-no_block_display=1
 
 ## AnyKernel methods (DO NOT CHANGE)
 # import patching functions/variables - see for reference
