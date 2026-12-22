@@ -11,9 +11,33 @@ on:
         description: "集成 KSU（MamboSU，带 root）"
         type: boolean
         default: true
+      make_zip:
+        description: "打包 AnyKernel3（只刷 boot 分区的 Image）"
+        type: boolean
+        default: true
+      build_modules:
+        description: "额外编译模块 .ko，并打成 systemless 模块 zip（覆盖 /vendor/lib/modules）"
+        type: boolean
+        default: false
+      config_profile:
+        description: "配置档位：none=保持仓库原样 / daily=日用例 / trim=日用精简"
+        type: choice
+        options:
+          - none
+          - daily
+          - trim
+        default: none
+      verify_vendor_url:
+        description: "可选：vendor_a.img 直链。给了就在编完后自动核对模块 ABI（vermagic + 符号 CRC）"
+        default: ""
+        type: string
+      retention_days:
+        description: "产物保留天数"
+        default: "14"
+        type: string
 
 concurrency:
-  group: build-alioth-${{ inputs.kernel_ref }}
+  group: build-alioth-${{ inputs.kernel_ref }}-${{ inputs.config_profile }}
   cancel-in-progress: false
 
 env:
@@ -23,7 +47,10 @@ env:
 
 jobs:
   build:
-    name: Build Alioth (${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }})
+    name: >-
+      Build Alioth (${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}${{
+      inputs.config_profile != 'none' && format(' / {0}', inputs.config_profile) || '' }}${{
+      inputs.build_modules && ' / +modules' || '' }})
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
@@ -53,33 +80,227 @@ jobs:
       - name: Fetch toolchain (proton-clang)
         run: bash scripts/toolchain.sh
 
+      # 可选：套用配置档位（只在 kernel 的 defconfig 末尾追加，不改其它文件）
+      - name: Apply config profile (${{ inputs.config_profile }})
+        if: ${{ inputs.config_profile != 'none' }}
+        env:
+          PROFILE: ${{ inputs.config_profile }}
+        run: |
+          set -euo pipefail
+          D=kernel/arch/arm64/configs/alioth_defconfig
+          cp -f "$D" "$D.orig"
+          case "$PROFILE" in
+            daily)
+              cat >> "$D" <<'PROF'
+
+          # ---- daily profile: 稳定性 + 体积 + 默认调频器 ----
+          CONFIG_PANIC_TIMEOUT=10
+          # CONFIG_DEBUG_INFO is not set
+          # CONFIG_CORESIGHT is not set
+          CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+          PROF
+              ;;
+            trim)
+              cat >> "$D" <<'PROF'
+
+          # ---- trim profile: 去掉 K40 无对应硬件的日用无用功能 ----
+          CONFIG_PANIC_TIMEOUT=10
+          # CONFIG_CORESIGHT is not set
+          # CONFIG_MAGIC_SYSRQ is not set
+          # CONFIG_DEBUG_LIST is not set
+          # CONFIG_IKCONFIG_PROC is not set
+          # CONFIG_CAN is not set
+          # CONFIG_USB_SERIAL is not set
+          # CONFIG_AQFWD is not set
+          # CONFIG_CH101_I2C is not set
+          # CONFIG_ADS7052_TDK_THERMISTOR is not set
+          # CONFIG_PINCTRL_SX150X is not set
+          # CONFIG_KEYBOARD_NANO_8030 is not set
+          # CONFIG_QTI_XR_SMRTVWR_MISC is not set
+          # CONFIG_KINECTICS_XR_NORDIC is not set
+          # CONFIG_SONY_FF is not set
+          # CONFIG_GKI_HIDDEN_GPU_CONFIGS is not set
+          PROF
+              ;;
+            *)
+              echo "[ERR] 未知 profile: $PROFILE" >&2; exit 1 ;;
+          esac
+          echo "--- 追加后的末尾 ---"
+          tail -n 20 "$D"
+
       - name: Build kernel
         id: build
-        run: bash scripts/build.sh
+        env:
+          BUILD_MODULES: ${{ inputs.build_modules }}
+        run: |
+          set -o pipefail
+          source scripts/env.sh
+          bash scripts/build.sh
+
+          if [ "$BUILD_MODULES" = "true" ]; then
+            echo "=== 编译模块 ===" | tee -a "$KERNEL_DIR/build.log"
+            export PATH="$CLANG_DIR/bin:$PATH"
+            cd "$KERNEL_DIR"
+            # shellcheck disable=SC2086
+            make ${MAKE_ARGS} -j"$JOBS" modules 2>&1 | tee -a build.log
+            # shellcheck disable=SC2086
+            make ${MAKE_ARGS} INSTALL_MOD_PATH="$REPO_ROOT/.modstage" INSTALL_MOD_STRIP=0 modules_install 2>&1 | tee -a build.log
+            mkdir -p "$REPO_ROOT/out-modules"
+            find "$REPO_ROOT/.modstage/lib/modules" -name '*.ko' -exec cp -f {} "$REPO_ROOT/out-modules/" \;
+            N=$(find "$REPO_ROOT/out-modules" -name '*.ko' | wc -l | tr -d ' ')
+            echo "模块数：$N" | tee -a build.log
+            if [ "$N" -eq 0 ]; then echo "[ERR] 没编出任何 .ko" >&2; exit 1; fi
+          fi
 
       - name: Resolve artifact tag
         id: meta
         if: ${{ !cancelled() }}
-        run: echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
+          REL=$(cat kernel/out/include/config/kernel.release 2>/dev/null || echo unknown)
+          echo "release=$REL" >> "$GITHUB_OUTPUT"
+          echo "内核 release：$REL"
 
       - name: Package AnyKernel3 zip
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.make_zip && steps.build.outcome == 'success' }}
         run: bash scripts/pack.sh
 
       - name: Upload AnyKernel3 zip
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.make_zip && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Alioth_AnyKernel3_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
+          name: Alioth_AnyKernel3_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ inputs.config_profile }}_${{ steps.meta.outputs.tag }}
           path: Kernel_MIUI_alioth_*.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Package modules zip (systemless)
+        if: ${{ !cancelled() && inputs.build_modules && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          REL="${{ steps.meta.outputs.release }}"
+          WORK=$(mktemp -d)
+          mkdir -p "$WORK/system/vendor/lib/modules"
+          cp -f out-modules/*.ko "$WORK/system/vendor/lib/modules/"
+          cat > "$WORK/module.prop" <<EOF
+          id=alioth_kernel_modules
+          name=Alioth kernel modules ($REL)
+          version=$REL
+          versionCode=$(TZ=Asia/Shanghai date +%Y%m%d)
+          author=VastCoreOS3
+          description=与 $REL 配套的 vendor 模块，覆盖 /vendor/lib/modules。刷了新 Image 后若出现无声/无 WiFi，用本模块把模块对齐；也可只刷本模块获取 LTS 修复。
+          EOF
+          OUT="$GITHUB_WORKSPACE/Alioth_kernel_modules_${REL}.zip"
+          ( cd "$WORK" && zip -r9 "$OUT" . >/dev/null )
+          ls -lh "$OUT"
+          echo "模块 zip 内容："
+          unzip -l "$OUT" | tail -n +4 | head -n -2 | head -20
+
+      - name: Upload modules zip
+        if: ${{ !cancelled() && inputs.build_modules && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alioth_kernel_modules_${{ steps.meta.outputs.release }}
+          path: Alioth_kernel_modules_*.zip
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention_days }}
+
+      # 可选：拿 vendor 镜像核对模块 ABI（vermagic + __versions 符号 CRC）
+      - name: Download vendor image
+        id: vendor
+        if: ${{ !cancelled() && inputs.verify_vendor_url != '' && inputs.build_modules && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 2 --max-time 1800 -o vendor_a.img "${{ inputs.verify_vendor_url }}"
+          ls -lh vendor_a.img
+          file vendor_a.img || true
+
+      - name: Verify module ABI against vendor
+        if: ${{ !cancelled() && steps.vendor.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ! command -v debugfs >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq e2fsprogs
+          fi
+          mkdir -p vendor_mods
+          debugfs -R "rdump /lib/modules vendor_mods" vendor_a.img >/dev/null 2>&1 || true
+          VMOD=$(find vendor_mods -name '*.ko' | head -1)
+          if [ -z "$VMOD" ]; then
+            echo "[WARN] vendor 镜像里没读到 .ko（可能是 erofs 或路径不同），跳过核对" 
+            exit 0
+          fi
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import os, struct, hashlib, glob, sys
+
+          def sec(path, name):
+              d = open(path, 'rb').read()
+              if d[:4] != b'\x7fELF':
+                  return None
+              try:
+                  shoff = struct.unpack_from('<Q', d, 0x28)[0]
+                  shentsize, shnum, shstrndx = struct.unpack_from('<HHH', d, 0x3a)
+                  shs = []
+                  for i in range(shnum):
+                      o = shoff + i * shentsize
+                      nm, typ, fl, addr, off, sz = struct.unpack_from('<IIQQQQ', d, o)
+                      shs.append((nm, off, sz))
+                  stroff = shs[shstrndx][1]
+                  for nm, off, sz in shs:
+                      s = d[stroff+nm:d.index(b'\x00', stroff+nm)].decode('utf-8', 'replace')
+                      if s == name:
+                          return d[off:off+sz]
+              except Exception:
+                  return None
+              return None
+
+          def vermagic(path):
+              d = open(path, 'rb').read()
+              i = d.find(b'vermagic=')
+              if i < 0:
+                  return ''
+              j = d.find(b'\x00', i)
+              return d[i+9:j].decode('utf-8', 'replace')
+
+          built = {os.path.basename(p): p for p in glob.glob('out-modules/*.ko')}
+          vend = {os.path.basename(p): p for p in glob.glob('vendor_mods/**/*.ko', recursive=True)}
+          common = sorted(set(built) & set(vend))
+          miss = sorted(set(vend) - set(built))
+          extra = sorted(set(built) - set(vend))
+          ok = bad = 0
+          print('| 模块 | vermagic | __versions CRC |')
+          print('|---|---|---|')
+          for n in common:
+              vb, vv = vermagic(built[n]), vermagic(vend[n])
+              same_vm = vb == vv
+              cb, cv = sec(built[n], '__versions'), sec(vend[n], '__versions')
+              same_crc = (cb is not None and cv is not None and
+                          hashlib.md5(cb).hexdigest() == hashlib.md5(cv).hexdigest())
+              if same_vm and same_crc:
+                  ok += 1
+                  print(f'| {n} | OK | 一致 |')
+              else:
+                  bad += 1
+                  print(f'| {n} | {"OK" if same_vm else "不一致"} | {"一致" if same_crc else "不一致"} |')
+          print()
+          print(f'**汇总**：比对 {len(common)} 个，一致 {ok}，异常 {bad}；'
+                f'vendor 有而本次未编 {len(miss)}；本次多出 {len(extra)}')
+          if miss:
+              print('vendor 有而本次未编：' + ', '.join(miss))
+          if extra:
+              print('本次多出（可能需要补齐 vendor 侧）：' + ', '.join(extra))
+          if bad:
+              sys.exit(1)
+          PY
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
-          path: kernel/build.log
+          name: build-log_${{ inputs.config_profile }}
+          path: |
+            kernel/build.log
+            out-modules/*.ko
           retention-days: 7
           if-no-files-found: warn
