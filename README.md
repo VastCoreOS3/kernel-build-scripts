@@ -11,16 +11,13 @@ alioth（SM8250 / kona）内核的构建逻辑集中放在这里：**源码在�
 ├── .github/workflows/
 │   └── build.yml                 # 构建入口：手动触发，checkout 内核仓库后调脚本
 ├── anykernel3/                   # 仓库内的 AnyKernel3（精简版，离线用）
-├── configs/
-│   └── ksu.config                # 追加到 defconfig 的 KernelSU 配置片段（KPROBES 等）
 ├── toolchains/                   # proton-clang 的 sha256 校验和（tar 包不进 git）
 ├── scripts/
 │   ├── env.sh                    # 公共变量与默认值（所有脚本 source 它）
 │   ├── setup-env.sh              # 安装编译依赖 + 建 swap
 │   ├── toolchain.sh              # 获取 proton-clang（三级源 + 校验）
 │   ├── patch_mkcompile_h.py      # 固定 LINUX_COMPILER 为官核字符串（幂等）
-│   ├── ksu.sh                    # KernelSU 注入 / 撤销（--cleanup），ref 可指定、幂等
-│   ├── build.sh                  # 配置 + 编译（可选集成 KernelSU / MamboSU），产出 Image
+│   ├── build.sh                  # 配置 + 编译（可选集成 MamboSU），产出 Image
 │   └── pack.sh                   # 用 AnyKernel3 把 Image 打成可刷入 zip
 └── README.md
 ```
@@ -70,16 +67,11 @@ Actions 页面 → **Build Alioth Kernel** → Run workflow，参数：
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `kernel_ref` | `android15-lineage22-mod` | 要编的内核分支 / tag / commit |
-| `with_ksu` | `true` | 集成 KernelSU（kprobe 路线），与 `with_mambosu` 互斥 |
-| `ksu_repo` | `KOWX712/KernelSU` | KernelSU 仓库；兜底 `tiann/KernelSU` |
-| `ksu_ref` | `master` | KernelSU 的 ref；配合 `tiann/KernelSU` 时填 `v0.9.5` |
-| `with_mambosu` | `false` | 集成 MamboSU（hookless KSU） |
-
-两个 root 开关同时开会**在下载工具链之前**直接失败（workflow 里有一道 `Check root injection inputs`，`build.sh` 里还有一道守卫），不会白等 40 分钟。
+| `with_mambosu` | `true` | 是否集成 MamboSU（hookless KSU） |
 
 产物（artifact）只有一个：
 
-- `Alioth_AnyKernel3_<KSU|MamboSU|Stock>_<日期>-<短提交号>`：可刷入的 AnyKernel3 zip（`Image` 已打在里面，不再单独产出）
+- `Alioth_AnyKernel3_<MamboSU|Stock>_<日期>-<短提交号>`：可刷入的 AnyKernel3 zip（`Image` 已打在里面，不再单独产出）
 - 另附 `build-log`（完整编译日志，只在排错时需要）
 
 下载下来解压一次即可得到刷机用的 zip。
@@ -104,13 +96,9 @@ bash scripts/setup-env.sh
 # 3. 工具链（Release 资产 → fork → 上游，命中即停）
 bash scripts/toolchain.sh
 
-# 4. 编译（WITH_KSU=true 走 KernelSU，WITH_MAMBOSU=true 走 MamboSU，两者默认都 false）
+# 4. 编译（WITH_MAMBOSU=true 则集成 MamboSU，默认 false）
 #    只编 Image，不建 modules；日志每行带 [HH:MM:SS]，末尾打印各阶段耗时
-WITH_KSU=true JOBS=$(nproc) bash scripts/build.sh
-
-# 4.1 只想单独注入 / 撤销 KernelSU（不动其它步骤）
-bash scripts/ksu.sh            # 注入：拉 ref → 挂 drivers/ → 追加 configs/ksu.config
-bash scripts/ksu.sh --cleanup  # 撤销：逐字节回到注入前的树
+WITH_MAMBOSU=false JOBS=$(nproc) bash scripts/build.sh
 
 # 5. 打包可刷入 zip（可选）
 bash scripts/pack.sh
@@ -133,37 +121,11 @@ bash scripts/pack.sh
 | `TOOLCHAIN_DIR` | `./toolchains` | 本地 tar 包与校验和目录 |
 | `SRC_AK` | `./anykernel3` | 仓库内 AnyKernel3 目录（缺失即报错） |
 | `SWAP_SIZE` | `5G` | `setup-env.sh` 建的 swap，`0` 跳过 |
-| `WITH_KSU` | `false` | 集成 KernelSU（kprobe 路线） |
-| `KSU_REPO` | `KOWX712/KernelSU` | KernelSU 仓库 |
-| `KSU_REF` | `master` | KernelSU 的 ref（分支 / tag / commit） |
-| `KSU_CONFIG` | `./configs/ksu.config` | 追加到 defconfig 的配置片段 |
 | `ZIP_NAME` | 自动 | 自定义 zip 名 |
 
 ## Root 方案
 
-两套，互斥（都往 `drivers/kernelsu` 注入，同时开直接报错）：
-
-### A. KernelSU（`WITH_KSU=true`，当前默认）
-
-`scripts/ksu.sh` 做三件事，幂等、ref 可指定、可 `--cleanup` 逐字节回滚：
-
-| 步骤 | 动作 |
-|---|---|
-| 取源码 | `git init KernelSU` + `fetch --depth 1 origin <KSU_REF>` + `checkout FETCH_HEAD`（分支 / tag / commit 都通） |
-| 挂驱动 | `ln -sfn ../KernelSU/kernel drivers/kernelsu`；`drivers/Makefile` 追加 `obj-$(CONFIG_KSU) += kernelsu/`；`drivers/Kconfig` 在结尾 `endmenu` 前 `source "drivers/kernelsu/Kconfig"` |
-| 配置 | 把 `configs/ksu.config` 用 BEGIN/END 标记追加到 `alioth_defconfig` |
-
-三个必须知道的点：
-
-1. **必须补 `CONFIG_KPROBES`。** `alioth_defconfig` 原文里没有这一条，而 4.19 非 GKI 上 KSU 只靠 kprobe 挂载，缺了就是空壳。`configs/ksu.config` 已写入 `CONFIG_KSU=y` / `CONFIG_KPROBES=y` / `CONFIG_KPROBE_EVENTS=y`，`build.sh` 在 defconfig 之后复查 `out/.config`，缺任一直接报错退出。
-2. **KSU 版本有硬性上限。** 官方自 v1.0 起放弃非 GKI，最后一个支持 4.14+ 的是 `v0.9.5`。默认用 `KOWX712/KernelSU@master`（其 `kernel/Kconfig` 仍是 `depends on KPROBES && EXT4_FS`，保留 kprobe 路径）；`tiann/KernelSU@main` 走 GKI/BTF，4.19 上不要用。
-3. **不走官方 `setup.sh`。** 那个脚本会全量 clone、`git pull`，且 `KOWX712/KernelSU` 一个 tag 都没有，无参调用时 `git describe --tags` 失败 + `set -eu` 直接退出。所以这里三步自己写。
-
-### B. MamboSU（`WITH_MAMBOSU=true`）
-
-`VastCoreOS3/MamboSU` 的 `xxksu` 分支，hookless（不依赖 kprobe），跑上游 `kernel/setup.sh` 挂进 `drivers/kernelsu`，再 `-e KSU -e KSU_TAMPER_SYSCALL_TABLE`。这条路径不检查 `CONFIG_KPROBES`（它本来就不用 kprobe）。
-
-两者都关就是纯净内核，`CONFIG_KSU` 检查也随之跳过。
+只集成 **MamboSU**（`VastCoreOS3/MamboSU` 的 `xxksu` 分支，hookless），`WITH_MAMBOSU=false` 时编纯净内核。集成方式：跑上游 `kernel/setup.sh` 把 `kernel/` 挂进 `drivers/kernelsu`，再 `-e KSU -e KSU_TAMPER_SYSCALL_TABLE`。如果依赖没满足导致 `CONFIG_KSU` 没进 `.config`，脚本会报错退出，不会产出“名义上有 KSU、实际没有”的内核。
 
 ## 固定下来的几件事
 
@@ -174,8 +136,6 @@ bash scripts/pack.sh
 ## 注意
 
 - 只适用于 **MIUI / HyperOS**（alioth / 红米 K40 / POCO F3 / 小米 11X）。刷到 AOSP 系 ROM 会黑屏。
-- 带 KernelSU 的包有 kprobe 风险：个别 QCOM 4.19 上 kprobe 实现有缺陷，KSU 初始化即崩 → 卡开机动画。刷前先 `dd if=/dev/block/bootdevice/by-name/boot of=/sdcard/boot-backup.img`；进了 bootloop 就换 `ksu_repo=tiann/KernelSU` + `ksu_ref=v0.9.5` 重编，或 `with_ksu=false` 出纯净版。
-- 管理器版本要与内核里的 KSU 分支匹配（KOWX712 分支配其对应管理器，`v0.9.5` 配 0.9.x 管理器），错配表现为"已安装但无法授权 / 管理器闪退"。
 - zip 只替换 `Image`，**不动 dtb / dtbo**。
 - 本仓库不含内核源码；内核遵循 GPL-2.0，脚本同样 GPL-2.0。
 - `anykernel3/` 里是 [@liyafe1997](https://github.com/liyafe1997/AnyKernel3) 的 AnyKernel3，proton-clang 来自 [@kdrag0n](https://github.com/kdrag0n/proton-clang)，均按原许可证分发。
