@@ -46,6 +46,16 @@ WITH_MAMBOSU="${WITH_MAMBOSU:-false}"
 MAMBOSU_SETUP_URL="${MAMBOSU_SETUP_URL:-https://raw.githubusercontent.com/VastCoreOS3/MamboSU/xxksu/kernel/setup.sh}"
 MAMBOSU_BRANCH="${MAMBOSU_BRANCH:-xxksu}"
 
+# ---------- KernelSU（tiann / 社区 fork，可选） ----------
+# 与 WITH_MAMBOSU 互斥：两者都往 drivers/ 注入 kernelsu，同时开会直接报错退出
+WITH_KSU="${WITH_KSU:-false}"
+# 本内核是 4.19.325 非 GKI，只能选仍保留 kprobe 挂载路径的 ref：
+#   KOWX712/KernelSU@master —— 社区分支，kernel/Kconfig 仍是 depends on KPROBES && EXT4_FS
+#   tiann/KernelSU@v0.9.5   —— 官方最后支持非 GKI 的版本；tiann@main 走 GKI/BTF，4.19 上不可用
+KSU_REPO="${KSU_REPO:-KOWX712/KernelSU}"
+KSU_REF="${KSU_REF:-master}"
+KSU_CONFIG="${KSU_CONFIG:-$REPO_ROOT/configs/ksu.config}"
+
 # ---------- 版本号 ----------
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 
