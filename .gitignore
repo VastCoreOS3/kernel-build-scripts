@@ -5,3 +5,4 @@
 /toolchains/*.tar.gz
 *.zip
 build.log
+/.ksu_sha

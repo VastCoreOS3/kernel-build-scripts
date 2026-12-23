@@ -7,10 +7,22 @@ on:
         description: "内核仓库 ref（分支 / tag / commit）"
         default: "android15-lineage22-mod"
         type: string
-      with_mambosu:
-        description: "集成 KSU（MamboSU，带 root）"
+      with_ksu:
+        description: "集成 KernelSU（kprobe 路线，非 GKI 4.19 用）"
         type: boolean
         default: true
+      ksu_repo:
+        description: "KernelSU 仓库 owner/repo"
+        default: "KOWX712/KernelSU"
+        type: string
+      ksu_ref:
+        description: "KernelSU ref（分支 / tag / commit）；兜底 tiann/KernelSU + v0.9.5"
+        default: "master"
+        type: string
+      with_mambosu:
+        description: "集成 MamboSU（hookless，与 with_ksu 互斥）"
+        type: boolean
+        default: false
 
 concurrency:
   group: build-alioth-${{ inputs.kernel_ref }}
@@ -18,12 +30,16 @@ concurrency:
 
 env:
   KERNEL_OWNER_REPO: VastCoreOS3/Kernel_Xiaomi_SM8250_A15
+  WITH_KSU: ${{ inputs.with_ksu }}
+  KSU_REPO: ${{ inputs.ksu_repo }}
+  KSU_REF: ${{ inputs.ksu_ref }}
   WITH_MAMBOSU: ${{ inputs.with_mambosu }}
   PROTON_TAG: "20210522"
 
 jobs:
   build:
-    name: Build Alioth (${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }})
+    name: >-
+      Build Alioth (${{ inputs.with_ksu && 'KSU' || (inputs.with_mambosu && 'MamboSU' || 'Stock') }})
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
@@ -38,6 +54,23 @@ jobs:
           path: kernel
           fetch-depth: 1
           submodules: false
+
+      # 两个 root 方案都往 drivers/ 注入 kernelsu，同时开只会在编译期互相覆盖：
+      # 这里提前失败，别浪费一次 toolchain 下载 + 40 分钟编译
+      - name: Check root injection inputs
+        run: |
+          set -euo pipefail
+          if [ "$WITH_KSU" = "true" ] && [ "$WITH_MAMBOSU" = "true" ]; then
+            echo "[ERR] with_ksu 与 with_mambosu 只能开一个" >&2
+            exit 1
+          fi
+          if [ "$WITH_KSU" = "true" ]; then
+            echo "root 方案：KernelSU  $KSU_REPO@$KSU_REF"
+          elif [ "$WITH_MAMBOSU" = "true" ]; then
+            echo "root 方案：MamboSU"
+          else
+            echo "root 方案：无（纯净内核）"
+          fi
 
       - name: Cache toolchain
         uses: actions/cache@v4
@@ -60,7 +93,13 @@ jobs:
       - name: Resolve artifact tag
         id: meta
         if: ${{ !cancelled() }}
-        run: echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
+        run: |
+          ROOT_LABEL="${{ inputs.with_ksu && 'KSU' || (inputs.with_mambosu && 'MamboSU' || 'Stock') }}"
+          KSU_SHA="$(cat kernel/.ksu_sha 2>/dev/null || echo noksu)"
+          echo "tag=$(TZ=Asia/Shanghai date +%Y%m%d)-$(git -C kernel rev-parse --short HEAD 2>/dev/null || echo nogit)" >> "$GITHUB_OUTPUT"
+          echo "root_label=$ROOT_LABEL" >> "$GITHUB_OUTPUT"
+          echo "ksu_sha=$KSU_SHA" >> "$GITHUB_OUTPUT"
+          echo "root 方案：$ROOT_LABEL / KSU_SHA=$KSU_SHA"
 
       - name: Package AnyKernel3 zip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -70,7 +109,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Alioth_AnyKernel3_${{ inputs.with_mambosu && 'MamboSU' || 'Stock' }}_${{ steps.meta.outputs.tag }}
+          name: Alioth_AnyKernel3_${{ steps.meta.outputs.root_label }}_${{ steps.meta.outputs.tag }}
           path: Kernel_MIUI_alioth_*.zip
           if-no-files-found: error
           retention-days: 14
